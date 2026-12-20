@@ -254,14 +254,14 @@ class AsyncDigestVerifier:
 
     def submit(
         self,
-        data: bytes | bytearray,
+        data: bytes | bytearray | memoryview,
         *,
         algo: DigestAlgo | None = None,
         expected_hex: str | None = None,
     ) -> Future[DigestVerification]:
         """Schedule asynchronous digest calculation over an immutable snapshot copy."""
         chosen = select_digest_algo(algo)
-        snapshot = bytes(data) if isinstance(data, bytearray) else data
+        snapshot = bytes(data) if isinstance(data, (bytearray, memoryview)) else data
 
         def _work() -> DigestVerification:
             digest = compute_digest_hex(snapshot, chosen)
