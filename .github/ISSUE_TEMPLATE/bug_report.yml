@@ -1,0 +1,93 @@
+# Boylenet Fabric — Standardized GitHub Issue Form: Bug Report
+name: Bug report
+description: Report a reproducible bug using sanitized hardware, software, and log details.
+title: "[Bug]: "
+labels:
+  - bug
+  - needs-triage
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for reporting an issue.
+        **Security notice:** Do **not** report vulnerabilities or leaked secrets here. Use GitHub private vulnerability reporting or follow [`SECURITY.md`](https://github.com/Boylenet-Labs/.github/blob/main/SECURITY.md).
+        **OPSEC reminder:** Redact RFC 1918 private IPv4 addresses, internal hostnames, MAC addresses, credentials, tokens, and personal home directory paths before submitting.
+
+  - type: input
+    id: component
+    attributes:
+      label: Component / Version / Commit SHA
+      description: Affected package version, release tag, or exact commit SHA.
+      placeholder: "e.g., v0.1.0 / abcdef123456"
+    validations:
+      required: true
+
+  - type: textarea
+    id: summary
+    attributes:
+      label: Expected vs. observed behavior
+      description: Describe what you expected to happen and what actually happened (include error text or failure state).
+      placeholder: |
+        Expected: ...
+        Observed: ...
+    validations:
+      required: true
+
+  - type: textarea
+    id: reproducer
+    attributes:
+      label: Exact minimal reproducer
+      description: Provide copy-pasteable commands, flags, config snippets, or test cases that reproduce the issue.
+      render: shell
+      placeholder: |
+        git rev-parse HEAD
+        # exact command to reproduce
+    validations:
+      required: true
+
+  - type: textarea
+    id: hardware
+    attributes:
+      label: GPU / CPU SKU & hardware topology
+      description: List CPU model, GPU/iGPU/NPU SKU (if applicable), RAM capacity (binary GiB), and relevant NIC/USB-C link hardware.
+      placeholder: |
+        CPU: ...
+        GPU / iGPU / NPU: ...
+        Memory: ... GiB
+        Interconnect / NIC / USB-C controller: ...
+    validations:
+      required: true
+
+  - type: textarea
+    id: software
+    attributes:
+      label: OS, kernel, driver, and runtime versions
+      description: Include Linux/OS version, kernel (`uname -r`), driver/firmware, and Python/Rust/compiler versions as relevant.
+      placeholder: |
+        OS: ...
+        Kernel: ...
+        Driver / firmware: ...
+        Runtime / compiler / Python: ...
+    validations:
+      required: true
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: Sanitized logs / output
+      description: Paste minimal relevant output. Use binary GiB/MiB units for memory sizes.
+      render: text
+    validations:
+      required: false
+
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Pre-submission hygiene checklist
+      options:
+        - label: This is not a security vulnerability (security issues go via `SECURITY.md` / private vulnerability reporting).
+          required: true
+        - label: I removed credentials, tokens, RFC 1918 private IPv4 addresses, MAC addresses, internal hostnames, and personal paths.
+          required: true
+        - label: I searched existing issues and verified this is not a duplicate.
+          required: true

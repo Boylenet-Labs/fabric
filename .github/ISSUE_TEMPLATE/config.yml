@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Boylenet Labs Discussions (Q&A and cross-project setup)
+    url: https://github.com/orgs/Boylenet-Labs/discussions
+    about: Ask general questions, discuss designs, or compare results across repositories.
+  - name: Security Vulnerability Reporting
+    url: https://github.com/Boylenet-Labs/.github/blob/main/SECURITY.md
+    about: Report sensitive security issues privately via GitHub security advisories or the org SECURITY.md contact. Do not open public issues.
