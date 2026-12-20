@@ -1,0 +1,27 @@
+# Hardware Compatibility Matrix — Boylenet Fabric
+
+Every entry is strictly grounded in `README.md` and JSON receipts under `live_receipts/`. Hardware without live receipts in this repository is explicitly marked **UNTESTED**.
+
+## Verified Configurations
+
+| Platform / Component | Configuration / Details | Status | Verified Source |
+| --- | --- | :---: | --- |
+| CPU-only mock & unit suite | SSE4.2 CRC32C (`fabric/_crc32c.c`) with slicing-by-8 & pure-Python fallbacks; NumPy KV codec; `pytest -v`; `dry-run` / `--mock-cpu` | **VERIFIED** | `.github/workflows/ci.yml` (`ubuntu-latest`, Python 3.12) |
+| Dual NVIDIA Tesla T4 (`sm_75`) | Standalone GPU codec microbenchmark + live dual-T4 `Qwen3-1.7B` FP16 A/B (`S=2048, 4096`, `gen_len=64`, `max_frame_bytes=256 MiB`, Triton `sm_75` & PyTorch CUDA) | **VERIFIED** | `live_receipts/dual_t4_gpu_codec_ab.json`, `live_receipts/dual_t4_live_matrix.json` |
+| Direct 10GbE MTU 9000 TCP | `FABTCP02` / `FABCHK01` framing, validated `2 x 14-layer` `MAGKV02\0` chunking for `S=4096` FP16 (`448 MiB`), `cool_p8(68°C)` thermal gate (`<82°C`, `0` rejected attempts) | **VERIFIED** | `live_receipts/dual_t4_gpu_codec_ab.json`, `live_receipts/dual_t4_live_summary.md` |
+
+## Blocked / Known Limitations
+
+| Configuration | Status | Documented Reason |
+| --- | :---: | --- |
+| Native 25GbE `RoCEv2` (Arms 4-7) | **BLOCKED_TOPOLOGY_AND_STUB** | Separate L2 `/30` subnets without direct RDMA routing, stubbed RC-QP helper data path, and `8192 KiB` `RLIMIT_MEMLOCK`; fails closed with zero silent TCP fallback. |
+| `RotatedK4V4_L01Fp16` at `S=4096` | **QUALIFIED LIMITATION** | Reproduces `33/64` greedy match (identical between CPU NumPy and Triton GPU codec) due to 4-bit quantization drift at long context, not a kernel error. |
+
+## Untested Hardware (PRs Welcome)
+
+| Platform / Component | Status | Notes |
+| --- | :---: | --- |
+| NVIDIA GeForce RTX 2080 Ti (`sm_75`) | **UNTESTED** | No live `fabric` receipt in this repository yet. |
+| NVIDIA Ampere (`sm_80`/`sm_86`), Ada (`sm_89`), Hopper (`sm_90`), Blackwell | **UNTESTED** | Triton kernels target `sm_75+`, but no receipts are bundled here. |
+| AMD ROCm / Intel Arc / Apple Silicon GPUs | **UNTESTED** | CPU NumPy fallback works without CUDA; GPU codec path is untested. |
+| Routed 25GbE/100GbE `RoCEv2` or InfiniBand RDMA | **UNTESTED** | Blocked pending RC-QP implementation and RDMA-routable lab topology. |

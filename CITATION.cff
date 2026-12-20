@@ -1,0 +1,25 @@
+# Citation File Format (CFF) 1.2.0
+# Set `date-released` when tagging v0.1.0.
+cff-version: 1.2.0
+title: "Boylenet Fabric"
+message: "If you use Boylenet Fabric in research, benchmarks, or engineering work, please cite it using the metadata below."
+type: software
+authors:
+  - family-names: Boyle
+    given-names: Matthew
+    affiliation: "Boylenet Labs"
+repository-code: "https://github.com/Boylenet-Labs/fabric"
+url: "https://github.com/Boylenet-Labs/fabric"
+abstract: "Disaggregated LLM KV-cache serving runtime with fused Triton sm_75+ quantized codecs (AffineK8V4, RotatedK4V4_L01Fp16), validated <=256 MiB chunked framing, hardware SSE4.2 CRC32C checksums, and fail-closed transport reporting."
+keywords:
+  - llm-inference
+  - disaggregated-serving
+  - kv-cache
+  - quantization
+  - triton
+  - cuda
+  - crc32c
+  - pytorch
+  - benchmarking
+license: Apache-2.0
+version: "0.1.0"

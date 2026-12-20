@@ -2,6 +2,9 @@
 
 *Distributed inference on hardware you already own.*
 
+[![CI](https://github.com/Boylenet-Labs/fabric/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Boylenet-Labs/fabric/actions/workflows/ci.yml)
+[![License: Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-blue.svg)](LICENSE)
+
 Apache-2.0 disaggregated LLM serving runtime connecting **Prefill ->
 GPU-Accelerated Quantized KV Codec (`AffineK8V4` / `RotatedK4V4_L01Fp16`) ->
 Validated `<=256 MiB` Chunked Transport -> Decode**.
@@ -193,6 +196,13 @@ fabric-prefill --transport tcp_zerocopy --connect 192.0.2.2:43900 \
   are refused fail-closed; IDs are HMAC-pseudonymized per session, fields are
   allowlisted, `extra` payloads are stripped, and `flush()` uses a condition
   variable without spawning waiter threads.
+
+## Documentation & Governance
+
+- [Quick Start](docs/QUICKSTART.md)
+- [Hardware Compatibility](docs/HARDWARE_COMPATIBILITY.md)
+- [Changelog](CHANGELOG.md) · [Citation](CITATION.cff)
+- [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md)
 
 ## License
 

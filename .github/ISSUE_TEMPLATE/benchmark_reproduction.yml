@@ -1,0 +1,124 @@
+# Boylenet Fabric — Standardized GitHub Issue Form: Reproduction / Benchmark
+name: Benchmark reproduction
+description: Share a hardware benchmark reproduction, regression, improvement, or inconclusive/negative result.
+title: "[Bench]: "
+labels:
+  - benchmark
+  - needs-triage
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for sharing reproducible benchmark data! We value **negative, throttled, skipped, and inconclusive results** equally alongside improvements.
+        Please follow [`BENCHMARK_METHODOLOGY.md`](https://github.com/Boylenet-Labs/.github/blob/main/BENCHMARK_METHODOLOGY.md): use binary `GiB`/`MiB` units, matched timing windows, explicit denominators, and separate on-package power telemetry (e.g., Intel RAPL `pkg`/`psys`, `nvidia-smi`) from external wall-meter watts.
+        **OPSEC reminder:** Redact RFC 1918 private IPv4 addresses, internal hostnames, MAC addresses, serial numbers, credentials, and personal home directory paths.
+
+  - type: dropdown
+    id: outcome
+    attributes:
+      label: Result classification
+      options:
+        - Reproduction (matches published claim)
+        - Improvement
+        - Regression
+        - Negative / NO-GO / inconclusive
+        - Partial / blocked hardware path
+    validations:
+      required: true
+
+  - type: input
+    id: revisions
+    attributes:
+      label: Baseline and candidate revisions
+      description: Exact commit SHAs, tags, or upstream PR references compared.
+      placeholder: "baseline=<sha> candidate=<sha>"
+    validations:
+      required: true
+
+  - type: textarea
+    id: hardware_sku
+    attributes:
+      label: GPU / CPU SKU & interconnect topology
+      description: Exact CPU, GPU/iGPU/NPU SKUs, memory capacity/channels (binary GiB), link type/MTU/speed, and cooling/chassis notes.
+      placeholder: |
+        CPU: ...
+        GPU / iGPU / NPU: ...
+        Memory (GiB, channels/speed): ...
+        Interconnect / NIC / cable / MTU: ...
+        Form factor / cooling: ...
+    validations:
+      required: true
+
+  - type: textarea
+    id: driver_kernel
+    attributes:
+      label: OS, kernel, driver, and toolchain versions
+      description: Exact versions affecting codegen, scheduling, verification, or I/O.
+      placeholder: |
+        OS / kernel (`uname -r`): ...
+        Driver / firmware: ...
+        CUDA / Triton / Vulkan / OpenVINO / PyTorch / Rust / GCC/Clang: ...
+        Relevant kernel cmdline / sysctl / CPU governor settings: ...
+    validations:
+      required: true
+
+  - type: textarea
+    id: thermals_power
+    attributes:
+      label: Thermal and power telemetry
+      description: Record ambient/die temps, throttling events, power cap, idle baseline, and exact meter type. Clearly label RAPL `pkg`/`psys` or GPU board watts vs. external wall-meter watts. Write "N/A" if not applicable.
+      placeholder: |
+        Ambient / peak die temp (C): ...
+        Throttling observed (thermal / power / current): ...
+        Power cap / TDP setting: ...
+        Measurement source (RAPL pkg/psys | nvidia-smi | wall meter | N/A): ...
+        Idle vs. load watts (matched window): ...
+    validations:
+      required: true
+
+  - type: textarea
+    id: reproducer
+    attributes:
+      label: Exact reproducer commands & parameters
+      description: Include warmup iterations, measured iterations, batch/sequence lengths, precision/codec mode, and correctness verification command.
+      render: shell
+      placeholder: |
+        # exact benchmark or verification command
+        python3 scripts/verify_benchmarks.py --self-test
+        python3 scripts/verify_benchmarks.py
+    validations:
+      required: true
+
+  - type: textarea
+    id: results
+    attributes:
+      label: Measured results, variance, and correctness status
+      description: Report raw units, binary GiB/MiB, denominators, median/spread across repeated runs, and any skipped/failed cases. Link sanitized JSON/CSV receipts if available.
+      placeholder: |
+        Metric | Baseline | Candidate | Runs (n) | Spread / IQR | Correctness
+        --- | --- | --- | --- | --- | ---
+        ...
+    validations:
+      required: true
+
+  - type: textarea
+    id: limitations
+    attributes:
+      label: Limitations, confounds, and notes
+      description: Mention synthetic vs. real data, fitted/extrapolated points, background load, unverified paths, or material AI assistance used to run/analyze the reproduction.
+    validations:
+      required: false
+
+  - type: checkboxes
+    id: checklist
+    attributes:
+      label: Methodology & hygiene checklist
+      options:
+        - label: Binary units (`GiB`/`MiB`) and explicit denominators are used throughout.
+          required: true
+        - label: On-package power telemetry (`pkg`/`psys` / GPU board) is labeled separately from external wall-meter watts (or marked N/A).
+          required: true
+        - label: Synthetic, extrapolated, skipped, or throttled runs are explicitly labeled (not omitted).
+          required: true
+        - label: All logs and receipts are sanitized (zero credentials, RFC 1918 private IPv4 addresses, MACs, internal hostnames, or personal paths).
+          required: true
