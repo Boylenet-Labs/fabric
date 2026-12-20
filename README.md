@@ -1,5 +1,7 @@
 # Boylenet Fabric
 
+*Distributed inference on hardware you already own.*
+
 Apache-2.0 disaggregated LLM serving runtime connecting **Prefill ->
 GPU-Accelerated Quantized KV Codec (`AffineK8V4` / `RotatedK4V4_L01Fp16`) ->
 Validated `<=256 MiB` Chunked Transport -> Decode**.
