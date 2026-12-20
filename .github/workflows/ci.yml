@@ -1,0 +1,47 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install package and dev tools
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install ".[dev]"
+
+      - name: Build hardened SSE4.2 CRC32C library
+        run: make clean && make crc32c
+
+      - name: OPSEC and secret-hygiene gate
+        run: python3 scripts/opsec_hygiene_check.py
+
+      - name: Lint Python sources
+        run: ruff check fabric tests scripts
+
+      - name: Type-check Python sources
+        run: mypy fabric scripts
+
+      - name: Run unit, security, and chunking tests
+        run: pytest -v
+
+      - name: Verify dry-run 256 MiB chunk plan and CPU mock matrix
+        run: |
+          python3 scripts/run_live_dual_t4_fabric_bench.py --dry-run > /dev/null
+          python3 scripts/run_live_dual_t4_fabric_bench.py --mock-cpu > /dev/null
