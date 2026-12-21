@@ -17,7 +17,6 @@ _REPO_ROOT = Path(os.environ.get("FABRIC_V21_REPO_ROOT", str(_THIS_ROOT)))
 _RECEIPTS_DIR = Path(os.environ.get("FABRIC_V21_RECEIPTS_DIR", str(_REPO_ROOT / "live_receipts")))
 _SCRIPTS_DIR = Path(os.environ.get("FABRIC_V21_SCRIPTS_DIR", str(_THIS_ROOT / "scripts")))
 _LIB_DIR = Path(os.environ.get("FABRIC_V21_LIB_DIR", str(_SCRIPTS_DIR)))
-_FIXTURES_DIR = Path(__file__).resolve().parent / "fixtures" / "v21_mock_receipts"
 
 
 def _load_module(name: str, path: Path) -> Any:
@@ -127,6 +126,90 @@ def test_four_state_verdict_distinguishes_inconclusive_vs_regression() -> None:
     )
 
 
+def _build_synthetic_stage_pair() -> tuple[dict[str, Any], dict[str, Any]]:
+    """Build minimal in-memory Stage 1 & Stage 2 receipts for negative-control testing."""
+    s1_ok = {
+        "status": "ok",
+        "seq_len": 512,
+        "gen_len": 128,
+        "concurrency": 1,
+        "end_to_end_tok_s": 18.5,
+        "ttft_p50_ms": 200.0,
+        "itl_p50_ms": 52.0,
+        "thermal": {"energy_j": 300.0, "cool_wait_s": 1.25},
+        "trial_id": "s1-ctx-001",
+    }
+    stage1 = {
+        "purpose": _RENDER.EXPECTED_STAGE1_PURPOSE,
+        "max_frame_bytes": _RENDER.MAX_FRAME_BYTES_CAP,
+        "raw_context_trials": [s1_ok],
+        "raw_gen_length_trials": [],
+        "raw_concurrency_trials": [],
+    }
+    pairs = []
+    for idx in range(10):
+        cand_tok = 22.0 + idx * 0.1
+        base_tok = 18.0 + idx * 0.1
+        pairs.append(
+            {
+                "pair_idx": idx,
+                "order": ["cand", "base"] if idx % 2 == 0 else ["base", "cand"],
+                "trials": {
+                    "cand": {
+                        "status": "ok",
+                        "seq_len": 512,
+                        "gen_len": 128,
+                        "concurrency": 1,
+                        "end_to_end_tok_s": cand_tok,
+                        "ttft_p50_ms": 190.0,
+                        "itl_p50_ms": 44.0,
+                        "thermal": {"energy_j": 260.0, "cool_wait_s": 2.0 + idx * 0.01},
+                        "trial_id": f"s2-c-{idx}",
+                    },
+                    "base": {
+                        "status": "ok",
+                        "seq_len": 512,
+                        "gen_len": 128,
+                        "concurrency": 1,
+                        "end_to_end_tok_s": base_tok,
+                        "ttft_p50_ms": 205.0,
+                        "itl_p50_ms": 54.0,
+                        "thermal": {"energy_j": 310.0, "cool_wait_s": 3.0 + idx * 0.01},
+                        "trial_id": f"s2-b-{idx}",
+                    },
+                },
+            }
+        )
+    raw_p = 2.0 / 1024.0
+    stage2 = {
+        "purpose": _RENDER.EXPECTED_STAGE2_PURPOSE,
+        "max_frame_bytes": _RENDER.MAX_FRAME_BYTES_CAP,
+        "n_pairs": 10,
+        "operating_points": {"op_test": {"pairs": pairs}},
+        "comparisons": [
+            {
+                "comparison_id": "op_test_tok_s",
+                "op_id": "op_test",
+                "candidate": "cand",
+                "baseline": "base",
+                "metric": "end_to_end_tok_s",
+                "practical_threshold_pct": 3.0,
+                "status": "ok",
+                "stats": {
+                    "wilcoxon_two_sided_p": raw_p,
+                    "wilcoxon_p_holm": raw_p,
+                    "higher_is_better": True,
+                    "bootstrap_95_ci_mean": [3.5, 4.5],
+                    "delta_stats": {"mean": 4.0},
+                    "baseline_stats": {"mean": 18.45},
+                    "verdict": "WIN_STAT_AND_PRACTICAL",
+                },
+            }
+        ],
+    }
+    return stage1, stage2
+
+
 def test_holm_bonferroni_and_zero_pooling_positive_controls() -> None:
     adj = _RENDER.independent_holm_bonferroni([0.04, 0.01, 0.03])
     assert adj == [0.06, 0.03, 0.06]
@@ -134,31 +217,29 @@ def test_holm_bonferroni_and_zero_pooling_positive_controls() -> None:
     with pytest.raises(ValueError, match="max_frame_bytes"):
         _RENDER.verify_max_frame_caps({"stage1": {"max_frame_bytes": 268_435_457}})
 
-    if _FIXTURES_DIR.is_dir():
-        s1 = _RENDER.load_strict_json(_FIXTURES_DIR / "fabric_v21_stage1_crossover.json")
-        s2 = _RENDER.load_strict_json(_FIXTURES_DIR / "fabric_v21_stage2_ci10.json")
-        sep = _RENDER.verify_stage_separation(s1, s2, expected_n_pairs=10)
-        assert sep["zero_pooling_verified"] is True
-        assert sep["overlapping_trial_signatures"] == 0
+    s1, s2 = _build_synthetic_stage_pair()
+    sep = _RENDER.verify_stage_separation(s1, s2, expected_n_pairs=10)
+    assert sep["zero_pooling_verified"] is True
+    assert sep["overlapping_trial_signatures"] == 0
+    assert _RENDER.verify_stage2_statistics(s2)["all_verified"] is True
 
-        # Positive control: injecting a Stage 1 OK trial into Stage 2 must fail loudly.
-        s2_tampered = json.loads(json.dumps(s2))
-        s1_ok = next(r for r in s1["raw_context_trials"] if r.get("status") == "ok")
-        first_op = next(iter(s2_tampered["operating_points"].values()))
-        first_op["pairs"][0]["trials"]["single_b"] = dict(s1_ok)
-        with pytest.raises(ValueError, match="pooling detected"):
-            _RENDER.verify_stage_separation(s1, s2_tampered, expected_n_pairs=10)
+    # Positive control: injecting a Stage 1 OK trial into Stage 2 must fail loudly.
+    s2_tampered = json.loads(json.dumps(s2))
+    s1_ok = s1["raw_context_trials"][0]
+    s2_tampered["operating_points"]["op_test"]["pairs"][0]["trials"]["base"] = dict(s1_ok)
+    with pytest.raises(ValueError, match="pooling detected"):
+        _RENDER.verify_stage_separation(s1, s2_tampered, expected_n_pairs=10)
 
-        # Positive control: tampering Holm p-value must fail loudly.
-        s2_bad_holm = json.loads(json.dumps(s2))
-        s2_bad_holm["comparisons"][0]["stats"]["wilcoxon_p_holm"] = 0.9999
-        with pytest.raises(ValueError, match="Holm-Bonferroni mismatch"):
-            _RENDER.verify_stage2_statistics(s2_bad_holm)
+    # Positive control: tampering Holm p-value must fail loudly.
+    s2_bad_holm = json.loads(json.dumps(s2))
+    s2_bad_holm["comparisons"][0]["stats"]["wilcoxon_p_holm"] = 0.9999
+    with pytest.raises(ValueError, match="Holm-Bonferroni mismatch"):
+        _RENDER.verify_stage2_statistics(s2_bad_holm)
 
-        # Positive control: tampering Stage 1 purpose must fail loudly.
-        s1_bad = dict(s1, purpose="pooled_with_stage2")
-        with pytest.raises(ValueError, match="Stage 1 purpose mismatch"):
-            _RENDER.verify_stage_separation(s1_bad, s2, expected_n_pairs=10)
+    # Positive control: tampering Stage 1 purpose must fail loudly.
+    s1_bad = dict(s1, purpose="pooled_with_stage2")
+    with pytest.raises(ValueError, match="Stage 1 purpose mismatch"):
+        _RENDER.verify_stage_separation(s1_bad, s2, expected_n_pairs=10)
 
 
 def test_svg_validator_and_deconflict_positive_control() -> None:
@@ -182,7 +263,7 @@ def test_svg_validator_and_deconflict_positive_control() -> None:
 
 
 def test_opsec_scanner_positive_control_and_clean_tree(tmp_path: Path) -> None:
-    # Rule 7 positive control: build synthetic leaks dynamically so this test file stays clean.
+    # Positive control: build synthetic leaks dynamically so this test file stays clean.
     dirty_file = tmp_path / "synthetic_leak.txt"
     dirty_file.write_text(
         "\n".join(
@@ -264,7 +345,30 @@ def test_receipts_dir_end_to_end_and_render_smoke(tmp_path: Path) -> None:
     pr_txt = out_pr.read_text(encoding="utf-8")
     assert re.search(r"\b(?:TBD|TODO|XXX)\b|<fill>", pr_txt) is None
     assert "exploratory observation only" in pr_txt.lower()
+    for required_needle in (
+        "active execution window only",
+        "N/A (aborted @ t=153s)",
+        "`10/10` vs `disagg_ab_k8v4` `10/10`",
+        "567/853",
+        "46.0",
+        "59.0",
+    ):
+        assert required_needle in readme_txt, f"missing disclosure in README: {required_needle!r}"
+        assert required_needle in pr_txt, f"missing disclosure in PR body: {required_needle!r}"
+    assert "0.0 C" not in readme_txt or "N/A (aborted" in readme_txt
     assert _OPSEC.scan_tree(tmp_path) == []
+
+    # Verify committed README.md V2.1 section matches renderer output verbatim (no manual drift).
+    committed_readme = (_REPO_ROOT / "README.md").read_text(encoding="utf-8")
+    start_m = _RENDER.V21_SECTION_START
+    end_m = _RENDER.V21_SECTION_END
+    assert start_m in committed_readme and end_m in committed_readme
+    assert start_m in readme_txt and end_m in readme_txt
+    committed_sec = committed_readme[
+        committed_readme.index(start_m) : committed_readme.index(end_m) + len(end_m)
+    ]
+    rendered_sec = readme_txt[readme_txt.index(start_m) : readme_txt.index(end_m) + len(end_m)]
+    assert committed_sec == rendered_sec
 
     audit = json.loads(out_audit.read_text(encoding="utf-8"))
     assert audit["all_valid_xml"] is True

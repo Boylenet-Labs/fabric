@@ -190,30 +190,12 @@ NEEDLE_SENTENCE = (
     f"tag {NEEDLE_CHECKSUM}. Retain this exact identifier verbatim for compliance checks."
 )
 
-# Deterministic Reasoning problem with exact verified answer.
-# Calculation:
-#   - 6 batches/min * 12 items/batch = 72 items/min gross
-#   - Inspection rejects 1 out of every 9 items -> accepted = 72 * 8/9 = 64 items/min
-#   - Packaging takes 3 minutes of fixed warmup, then runs at 64 items/min across 10 active min:
-#     total accepted in 10 min = 640 items.
-#   -Wait: let's make it crisp multi-step arithmetic with unique non-trivial answer:
-#   Line A: 48 modules/hr for 3 hrs = 144 modules
-#   Line B: 35 modules/hr for 4 hrs = 140 modules
-#   Combined gross = 284 modules
-#   Defect discard: 1/4 of Line A (36) + 1/5 of Line B (28) = 64 discarded
-#   Remaining good modules = 284 - 64 = 220
-#   Packed into crates of 12 -> 18 full crates (216 modules) + 4 leftover
-#   Rework rescues 3/4 of Line B discards (21) -> wait keep crystal clear integer math!
-#   Wait: 284 - 64 = 220 good. Each crate holds 11 good modules -> 20 crates.
-#   Bonus question: 220 good modules * 7 watts + 20 crates * 3 watts = 1540 + 60 = 1600.
-#   Make the answer an unambiguous non-round integer:
-#   - Crew fabricates 37 sensors/hr for 5 hrs = 185 sensors
-#   - Second crew fabricates 29 sensors/hr for 4 hrs = 116 sensors
-#   - Total fabricated = 301 sensors
-#   - QA rejects 17 from first crew and 11 from second crew = 28 rejected -> 273 pass
-#   - Half of the 28 rejected (14) are repaired and restored -> 273 + 14 = 287 usable
-#   - Packed into sealed cases of 15 -> 19 full cases (285) with 2 spares left over
-#   - Wait: ask for total usable sensors = 287 (unambiguous!).
+# Deterministic Reasoning problem with exact verified integer answer:
+#   - Crew Alpha: 37 sensors/hr * 5 hrs = 185 sensors
+#   - Crew Beta:  29 sensors/hr * 4 hrs = 116 sensors
+#   - Combined fabricated = 301 sensors
+#   - QA rejects 17 (Alpha) + 11 (Beta) = 28 -> 273 pass
+#   - Half of rejected (14) repaired -> 273 + 14 = 287 usable sensors
 REASONING_EXPECTED_ANSWER = 287
 
 
@@ -1601,33 +1583,75 @@ def render_stage2_ci_svg(stage2_report: dict[str, Any]) -> str:
     return "\n".join(lines)
 
 
+def _is_valid_bucket_metric(arm: dict[str, Any], bucket: dict[str, Any], key: str) -> float | None:
+    """Return finite float for a sustained bucket metric, or None for missing/post-abort data."""
+    raw = bucket.get(key)
+    if raw is None:
+        return None
+    val = float(raw)
+    if not math.isfinite(val):
+        return None
+    # Legacy right-censored receipts encoded missing post-abort Node A telemetry as 0.0.
+    if arm.get("emergency_abort") and key.startswith("node_a_"):
+        sc = int(arm.get("node_a_throttle", {}).get("samples_count", 0))
+        if sc > 0 and (int(bucket["minute"]) - 1) * 60 >= sc and val == 0.0:
+            return None
+        if bucket.get("node_a_telemetry_status") == "missing_post_abort":
+            return None
+    return val
+
+
 def render_sustained_load_svg(sustained_report: dict[str, Any]) -> str:
     """Render SVG showing minute-by-minute throughput, GPU temp, and SM clocks over 15-min runs."""
     arms = sustained_report.get("arms", [])
-    width, height = 920, 410
+    width, height = 920, 440
     lines = _svg_header(
         width,
         height,
         "Fabric V2.1 — 15-Min Sustained-Load Thermal & Throughput Stability",
         (
             "1 Hz dual-GPU nvidia-smi telemetry; cooling to 68 C P8 between arms; "
-            "emergency abort >= 90 C"
+            "emergency abort >= 90 C (gaps = missing post-abort telemetry)"
         ),
     )
     colors = ("#22c55e", "#38bdf8", "#fbbf24")
+    # Dedicated legend strip cleanly above all plot panels (no overlap with data lines).
+    for ai, a in enumerate(arms):
+        col = colors[ai % len(colors)]
+        lx = 56 + ai * 440
+        lines.append(f'<rect x="{lx}" y="68" width="12" height="10" fill="{col}" rx="2"/>')
+        lines.append(
+            f'<text x="{lx + 16}" y="77" fill="#cbd5e1" '
+            f'font-size="11">{html.escape(str(a.get("arm_label", a.get("arm_id", ""))))}</text>'
+        )
     panels = (
-        (56, 94, 400, 130, "Rolling Throughput (tok/s)", "tok_s", 1.0),
-        (488, 94, 400, 130, "Node B Temperature (C)", "node_b_max_temp_c", 95.0),
-        (56, 256, 400, 120, "Node A SM Clock (MHz)", "node_a_mean_sm_mhz", 1700.0),
-        (488, 256, 400, 120, "Node B SM Clock (MHz)", "node_b_mean_sm_mhz", 1700.0),
+        (56, 112, 400, 130, "Rolling Throughput (tok/s)", "tok_s", 1.0),
+        (488, 112, 400, 130, "Node B Temperature (C)", "node_b_max_temp_c", 95.0),
+        (56, 276, 400, 128, "Node A SM Clock (MHz)", "node_a_mean_sm_mhz", 1700.0),
+        (488, 276, 400, 128, "Node B SM Clock (MHz)", "node_b_mean_sm_mhz", 1700.0),
     )
+    # Locate abort marker if any arm hit emergency abort on Node A.
+    abort_min: float | None = None
+    abort_s: int | None = None
+    for a in arms:
+        if a.get("emergency_abort"):
+            sc = int(a.get("node_a_throttle", {}).get("samples_count", 0))
+            if sc > 0:
+                abort_s = sc
+                abort_min = 1.0 + (sc / 60.0)
+                break
     for px, py, pw, ph, title, key, floor_max in panels:
         lines.append(f'<rect x="{px}" y="{py}" width="{pw}" height="{ph}" fill="#1e293b" rx="6"/>')
         lines.append(
             f'<text x="{px}" y="{py - 8}" fill="#e2e8f0" font-size="12" '
             f'font-weight="600">{html.escape(title)}</text>'
         )
-        all_vals = [float(m.get(key, 0.0)) for a in arms for m in a.get("minute_buckets", [])]
+        all_vals = [
+            v
+            for a in arms
+            for m in a.get("minute_buckets", [])
+            if (v := _is_valid_bucket_metric(a, m, key)) is not None
+        ]
         ymax = max([floor_max, *all_vals]) * 1.08
         ymin = 0.0 if "tok" in key else max(0.0, min(all_vals + [40.0]) * 0.85)
         span = max(1e-6, ymax - ymin)
@@ -1642,16 +1666,33 @@ def render_sustained_load_svg(sustained_report: dict[str, Any]) -> str:
             f'<text x="{ox - 4}" y="{by0}" fill="#94a3b8" font-size="9" '
             f'text-anchor="end">{ymin:.0f}</text>'
         )
+        max_min_global = max(
+            (int(m["minute"]) for a in arms for m in a.get("minute_buckets", [])),
+            default=1,
+        )
+        if abort_min is not None and key in ("tok_s", "node_a_mean_sm_mhz") and max_min_global > 1:
+            ax = ox + ((abort_min - 1.0) / max(1, max_min_global - 1)) * ow
+            lines.append(
+                f'<line x1="{ax:.1f}" y1="{by0 - oh}" x2="{ax:.1f}" y2="{by0}" '
+                f'stroke="#f87171" stroke-width="1.5" stroke-dasharray="4,3"/>'
+            )
+            lines.append(
+                f'<text x="{ax + 4:.1f}" y="{by0 - oh + 10}" fill="#f87171" '
+                f'font-size="8.5">Node A 90C abort (t={abort_s}s)</text>'
+            )
         for ai, a in enumerate(arms):
             col = colors[ai % len(colors)]
             mb = a.get("minute_buckets", [])
             if not mb:
                 continue
             max_min = max(int(m["minute"]) for m in mb)
-            pts = []
+            pts: list[tuple[float, float]] = []
             for m in mb:
+                val = _is_valid_bucket_metric(a, m, key)
+                if val is None:
+                    continue
                 x = ox + ((int(m["minute"]) - 1) / max(1, max_min - 1)) * ow
-                y = by0 - ((float(m.get(key, 0.0)) - ymin) / span) * oh
+                y = by0 - ((val - ymin) / span) * oh
                 pts.append((x, y))
             if len(pts) >= 2:
                 lines.append(
@@ -1660,13 +1701,10 @@ def render_sustained_load_svg(sustained_report: dict[str, Any]) -> str:
                 )
             for x, y in pts:
                 lines.append(f'<circle cx="{x:.1f}" cy="{y:.1f}" r="2.6" fill="{col}"/>')
-    for ai, a in enumerate(arms):
-        col = colors[ai % len(colors)]
-        lx = 56 + ai * 280
-        lines.append(f'<rect x="{lx}" y="390" width="12" height="10" fill="{col}" rx="2"/>')
-        lines.append(
-            f'<text x="{lx + 16}" y="399" fill="#cbd5e1" '
-            f'font-size="11">{html.escape(str(a.get("arm_label", a.get("arm_id", ""))))}</text>'
-        )
+    lines.append(
+        '<text x="56" y="424" fill="#94a3b8" font-size="10">'
+        "Right-censored: baseline ran Node B solo after Node A 90 C abort."
+        "</text>"
+    )
     lines.append("</svg>\n")
     return "\n".join(lines)

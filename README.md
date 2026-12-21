@@ -110,7 +110,7 @@ and [`live_receipts/dual_t4_gpu_codec_ab.json`](live_receipts/dual_t4_gpu_codec_
 ### Honest Takeaways (Wins & Trade-offs)
 
 1. **Before (CPU NumPy negative result):** Network wire time (`111–1014 ms`) and CRC32C (`12–85 ms`) were small; CPU NumPy encode (`3.0–66.4 s`) and decode (`0.12–15.6 s`) completely overwhelmed TTFT (`5.4–74.0 s`), making disaggregated serving `1.3–18×` slower than Single-T4 and burning `17.3–82.0 J/tok`.
-2. **After (Triton GPU codec flips single-request disaggregated ahead of Single-T4):** Porting the codec to fused Triton `sm_75` kernels cut encode by **`43×–1,363×`** and decode by **`1.6×–438.7×`**. Combining Node A's faster prefill with Node B's faster decode via `AffineK8V4` (`arm3b`) now **beats both Single-T4 baselines on E2E tok/s** at both `S=2048` (`14.75` vs `9.77` / `14.42 tok/s`) and `S=4096` (`7.91` vs `7.16` / `7.74 tok/s`), **beats Single-T4 Node B TTFT at `S=4096` (`3,901 ms` vs `4,054 ms`)**, beats chunked `FP16` by **`894 ms` TTFT** and **`+11.7%` E2E**, and maintains **`64/64` exact greedy match across all 4 `AffineK8V4` runs**.
+2. **After (Triton GPU codec flips single-request disaggregated ahead of Single-T4):** Porting the codec to fused Triton `sm_75` kernels cut encode by **`43×–1,363×`** and decode by **`1.6×–438.7×`**. Combining Node A's faster prefill with Node B's faster decode via `AffineK8V4` (`arm3b`) now **beats both Single-T4 baselines on E2E tok/s** at both `S=2048` (`14.75` vs `9.77` / `14.42 tok/s`) and `S=4096` (`7.91` vs `7.16` / `7.74 tok/s`), *(synthetic `n=1`, `G=64`; on NL `S=4096, G=256`, see V2.1 `OP2` `REGRESSION_CONFIRMED`)* **beats Single-T4 Node B TTFT at `S=4096` (`3,901 ms` vs `4,054 ms`)**, beats chunked `FP16` by **`894 ms` TTFT** and **`+11.7%` E2E**, and maintains **`64/64` exact greedy match across all 4 `AffineK8V4` runs**.
 3. **Where Single-T4 and Dual-Independent still win:** For unbatched single-request runs, **Dual-Independent (`24.72` / `14.72 tok/s`)** still wins aggregate two-GPU throughput (disaggregation only beats aggregate throughput when prefill/decode are pipelined across concurrent requests), and **Single-T4 (`4.04–8.23 J/tok`)** / **Dual-Independent (`4.81–7.92 J/tok`)** remain more energy-efficient than sequential two-GPU disaggregation (`9.83–15.82 J/tok`, improved up to `5.7×` vs CPU codec).
 4. **Codec parity confirmed on real activations:** `RotatedK4V4_L01Fp16` at `S=4096` reproduced the exact same `33/64` greedy match as CPU NumPy (inherent 4-bit quantization drift at long context, not a kernel discrepancy).
 5. **RoCEv2 status (`arm4`–`arm7`):** **`BLOCKED_TOPOLOGY_AND_STUB`** — separate L2 `/30` subnets without direct RDMA routing, stubbed RC-QP helper data path, and `8192 KiB` `RLIMIT_MEMLOCK`. Zero silent TCP fallback occurred.
@@ -172,6 +172,8 @@ Codec backend: `triton`, `enable_thinking=False`, `max_frame_bytes=268435456` (`
 | 8192 | `fp16` | `2.9139` | `+0.00%` | `0.000000` |
 | 8192 | `k8v4` | `2.9315` | `+0.60%` | `0.000447` |
 | 8192 | `k4v4_l01` | `3.1402` | `+7.77%` | `0.036394` |
+
+> **Part 1A notes:** `Loop Flag` also fired on `fp16` baselines (`chat`, `reasoning`) due to repeated Markdown formatting/terms (`max_repeat_4gram >= 8`), not 195/198 degeneration. `chat` `k8v4` matched `128/128` at `G=128`, then diverged to `172/256` (`G=256`) and `182/512` (`G=512`). `summarization S=4096` (`k8v4`/`k4v4_l01` `3/8` recall) ran inside the `summarization` subset that hit `94.0 C` (`sw+hw thermal slowdown`); logits are mathematically clock-invariant, while output formatting drift consumed the 512-token budget.
 
 ### Stage 1 — Crossover Scout
 
@@ -257,11 +259,13 @@ Codec backend: `triton`, `enable_thinking=False`, `max_frame_bytes=268435456` (`
 | 4096 | 8 | `pipelined_disagg_k8v4` | `ok` | `21.42` |
 | 4096 | 16 | `pipelined_disagg_k8v4` | `thermal_rejected` | — |
 
+> **Stage 1 table notes:** At `C=1`, `dual_indep_50_50` runs Node B alone. `S=2048 C=16` `pipelined_disagg_k8v4` rep 0 was `thermal_rejected` (`43.20 tok/s`, `att=4`) and rep 1 was `SKIPPED_VRAM_SPILL`. For `S=4096 C=16`, `pipelined_disagg_k8v4` rep 0 was `thermal_rejected` (`19.27 tok/s`), and both dual-independent arms plus `pipelined_disagg_k8v4` rep 1 (5 trials total) are absent after the `BrokenPipeError` on worker OOM exit.
+
 ### Stage 2 — Verified Operating-Region Map (Fresh N=10, Holm-Bonferroni)
 
 **Fresh N=10 paired confirmation** (`holm_bonferroni`, `alpha=0.05`, `0` pooled Stage 1 trials, max Holm diff `0.00e+00`, max Wilcoxon diff `0.00e+00`): `WIN_STAT_AND_PRACTICAL=4`, `WIN_STAT_MARGINAL=1`, `INCONCLUSIVE=3`, `REGRESSION_CONFIRMED=6`.
 
-| Comparison | Metric | Cand Med | Base Med | Mean Delta (95% Boot CI) | Signed % (Thresh) | Raw `p` / `p_holm` | Dual-GPU `J/tok` (C vs B) | Verdict | Interpretation |
+| Comparison | Metric | Cand Med | Base Med | Mean Delta (95% Boot CI) | Signed % (Thresh) | Raw `p` / `p_holm` | `J/tok` (C vs B)* | Verdict | Interpretation |
 | --- | --- | ---: | ---: | --- | ---: | --- | --- | --- | --- |
 | `op1_e2e_ab_vs_single_b` (Short S=512 G=128: A->B K8V4 vs Single B) | `end_to_end_tok_s` | `18.280` | `18.888` | `-0.543` `[-0.882, -0.112]` | `-2.88%` (`3%`) | `0.0645` / `0.1934` | `3.12` vs `3.07` | **`INCONCLUSIVE`** | Inconclusive (insufficient evidence at N=10; NOT confirmed regression) |
 | `op1_ttft_ab_vs_single_b` (Short S=512 G=128 TTFT: A->B K8V4 vs Single B) | `ttft_p50_ms` | `410.092` | `197.522` | `+211.712` `[+206.177, +217.103]` | `-107.36%` (`3%`) | `0.0020` / `0.0273` | `3.12` vs `3.07` | **`REGRESSION_CONFIRMED`** | Confirmed regression (95% CI strictly worse) |
@@ -278,24 +282,37 @@ Codec backend: `triton`, `enable_thinking=False`, `max_frame_bytes=268435456` (`
 | `op4_itl99_pipe_vs_wc` (Conc S=2048 C=2 ITL p99: Pipelined vs Work-Cons) | `itl_p99_ms` | `112.503` | `122.082` | `-10.700` `[-20.232, -0.628]` | `+8.54%` (`3%`) | `0.0645` / `0.1934` | `2.89` vs `4.82` | **`INCONCLUSIVE`** | Inconclusive (insufficient evidence at N=10; NOT confirmed regression) |
 | `op4_energy_pipe_vs_wc` (Conc S=2048 C=2 J/tok: Pipelined vs Work-Cons) | `energy_j_per_tok` | `2.886` | `4.817` | `-1.974` `[-2.096, -1.856]` | `+40.78%` (`5%`) | `0.0020` / `0.0273` | `2.89` vs `4.82` | **`WIN_STAT_AND_PRACTICAL`** | Stat + practical win (>=5%) |
 
+> **\*Energy accounting scope (`OP1`–`OP4`):** In `OP1`–`OP3` (`C=1`), `single_b` integrates active energy on Node B alone, whereas `disagg_ab_k8v4` / `disagg_ba_k8v4` sum both GPUs. In `OP4` (`C=2`), `combined_energy_j` sums each worker's **active execution window only** (`2.91 s` of `10.78 s` for pipelined Node A; `7.82 s` of `13.45 s` for work-conserving Node B) — idle time after a worker finishes is excluded.
+
+| `OP4` Energy Sensitivity (median `J/tok`) | Pipelined | Work-Conserving | Reduction (med ratio) |
+| --- | ---: | ---: | ---: |
+| As published (active windows only) | `2.8865` | `4.8173` | `40.1%` |
+| `+10 W` idle tail | `3.1978` | `5.0420` | `36.6%` |
+| `+25 W` idle tail | `3.6643` | `5.3790` | `31.9%` |
+| Active power over full wave (upper bound) | `4.5039` | `6.1042` | `26.2%` |
+| Sustained Mins 1–2 (matched dual-GPU mean) | `3.412` | `4.294` | `20.5%` |
+
+> **`OP4` finite-wave `C=2` scope:** `OP4` is a single two-request burst wave. At `C=2` (`max_b=1`), `dual_indep_work_conserving` dispatched `(node_a_reqs=1, node_b_reqs=1)` in `10/10` pairs (no queued work left to rebalance, equivalent to static 50/50), so wall time was straggler-bound by Node A (`13.41 s` vs `7.82 s`). Under continuous load both arms delivered identical `25.60 tok/s` (`24` requests each) in Mins 1–2. In Stage 1, pipelining trailed static 50/50 at `S=2048 C=4/8` (`32.57` vs `33.86`, `40.02` vs `45.01 tok/s`) and `S=4096 C=2/4` (`13.41` vs `16.85`, `17.61` vs `19.53 tok/s`).
+
 ### Sustained-Load Thermal & Throughput Stability
 
-Duration per arm: `900 s`, telemetry `1.0 Hz`, abort threshold `90.0 C`, cooldown target `68.0 C` (`P8`).
+Duration per arm: `900 s`, telemetry `1.0 Hz`, abort threshold `90.0 C`, cooldown target `68.0 C` (`P8`), `n = 1` run per arm.
 
-| Arm | Overall tok/s | Min1 -> Last | Decay % | Dual-GPU `J/tok` | A/B Steady Temp (C) | A/B SM Drift % | SW Throttle Onset (A/B) | Abort |
+#### Matched Valid Dual-GPU Window (Minutes 1–2, pre-abort)
+
+| Arm | Requests | Mean tok/s | Mean Dual-GPU `J/tok` | Node A Start Temp (C) |
+| --- | ---: | ---: | ---: | ---: |
+| `dual_indep_work_conserving (S=2048, G=128, C=2)` | `24` | `25.60` | `4.294` | `59.0` |
+| `pipelined_disagg_k8v4 (S=2048, G=128, C=2)` | `24` | `25.60` | `3.412` | `46.0` |
+
+#### Right-Censored 15-Min Exposure (`0..900 s`; baseline includes ~12 min Node B solo)
+
+| Arm | Overall tok/s* | Min1 -> Last | Decay % | `J/tok`* | A/B Steady Temp (C) | A/B SM Drift % | SW Onset (A/B, s) | Abort |
 | --- | ---: | --- | ---: | ---: | --- | --- | --- | :---: |
-| `dual_indep_work_conserving (S=2048, G=128, C=2)` | `14.65` | `25.60` -> `12.80` | `-50.00%` | `4.71` | `0.0` / `84.0` | `-100.0%` / `-56.0%` | `101.8` / `480.5` | `True` |
-| `pipelined_disagg_k8v4 (S=2048, G=128, C=2)` | `22.33` | `25.60` -> `19.20` | `-25.00%` | `4.36` | `88.0` / `83.0` | `-58.5%` / `-46.1%` | `295.1` / `None` | `False` |
+| `dual_indep_work_conserving (S=2048, G=128, C=2)` (includes ~12 min Node B solo) | `14.65` | `25.60` -> `12.80` | `-50.00%` | `4.71` | N/A (aborted @ t=153s) / `84.0` | N/A (aborted) / `-56.0`% | `101.8` / `480.5` | `True` |
+| `pipelined_disagg_k8v4 (S=2048, G=128, C=2)` | `22.33` | `25.60` -> `19.20` | `-25.00%` | `4.36` | `88.0` / `83.0` | `-58.5`% / `-46.1`% | `295.1` / `None` | `False` |
 
-> **Sustained-load note:** Under `dual_indep_work_conserving`, Node A reached the `90.0 C` emergency abort at `t=153 s` (so minutes 4–15 reflect Node B carrying the load solo; `103` requests / `13,184` tokens completed). Under `pipelined_disagg_k8v4`, Node B stayed below `SW Thermal Slowdown` for the entire `900 s` (`max=83.0 C`, `0 s` slowdown), Node A stabilized at `88.0 C` (throttle onset `295.1 s`, no abort), and `157` requests / `20,096` tokens (`+52.4%`) completed.
-
-> **Energy accounting note:** In `OP1`–`OP3` (`C=1`), `single_b` integrates active energy on Node B alone, whereas `disagg_ab_k8v4` / `disagg_ba_k8v4` integrate combined energy across both GPUs (`node_a + node_b`). In `OP4` (`C=2`), all three arms integrate combined energy across both GPUs.
-
-### Future Optimizations (Deferred — Not Mutated Mid-Benchmark)
-
-- **Eliminate redundant 3× multi-chunk Rx `crc32c(mv)`:** An independent RTX 2080 Ti wire-parity audit (32/32 parity, 512/512 exact `AffineK8V4` reasoning match, 12/12 NIAH) identified that multi-chunk receive computes `crc32c(mv)` three times per chunk (`~55–190 ms` latency opportunity at `S=4K..8K`). Deferred intentionally so all V2.1 receipts measure one frozen runtime.
-- **No adaptive scheduler yet:** This PR delivers the empirical operating-region map and policy findings only; zero production scheduler code is added.
-- **Passive-cooling / SDPA limits:** Unfused math SDPA on `sm_75` Tesla T4 requires `16 GiB` for attention logits at `S=16384` (`SKIPPED_VRAM_SPILL`); Flash/MemEff attention or chunked prefill is needed beyond `S=8192`.
+> **Sustained-load disclosures:** (1) Under `dual_indep_work_conserving`, Node A hit the `90.0 C` abort at `t=153 s` (`samples_count=153`), so Mins 4–15 ran Node B solo and omit Node A's post-abort idle power (Mins 7–15 mean `J/tok`: `dual_indep_work_conserving` `4.77 J/tok`, `pipelined_disagg_k8v4` `4.73 J/tok`). (2) Under `pipelined_disagg_k8v4`, Node A was throttled in `567/853` `~1 Hz` samples (pinned at `300 MHz` from Min 7) and `ttft_p50_ms` surged `2.4x` (`1668 ms` Min 5 -> `3930–3995 ms` Mins 6–15); decode Node B stayed below `SW Thermal Slowdown` (`0` throttled samples, max `83.0 C`). (3) `n = 1` run per arm. (4) Arm 2 Node A started `13 C` cooler (`46.0 C` vs `59.0 C`) after Arm 1's early abort. `sw_thermal_duration_s` records a `~1 Hz` **sample count** (not exact wall seconds). Post-900s drain accounting: `dual_indep_work_conserving` `102` in buckets (`14.51 tok/s`) vs `103` total (`14.65 tok/s`, `13184` tokens incl. post-900s drain); `pipelined_disagg_k8v4` `155` in buckets (`22.04 tok/s`) vs `157` total (`22.33 tok/s`, `20096` tokens incl. post-900s drain).
 
 ### Failures, VRAM Spills, Thermal Rejections & Exploratory Observations
 
@@ -304,7 +321,13 @@ Duration per arm: `900 s`, telemetry `1.0 Hz`, abort threshold `90.0 C`, cooldow
 - **Stage 1 VRAM spills:** `7`; thermal retries/rejects: `18`
 - **Stage 2 VRAM spills:** `0`; thermal retries/rejects: `0`
 - **Sustained emergency aborts:** `1`
-- **Exploratory observation only (NOT confirmatory):** At `S=8192`, `single_b` had `2/2` Stage 1 and `0/10` Stage 2 thermal rejections/retries vs `2/2` Stage 1 and `10/10` Stage 2 first-attempt `disagg_ab_k8v4` passes. Offloading prefill onto Node A reduces continuous load on Node B, but this thermal-rejection contrast is recorded strictly as an **exploratory observation only** and is NOT claimed as a statistically confirmed reliability result.
+- **Exploratory observation only (NOT confirmatory):** At `S=8192`, first-attempt thermal passes were: Stage 1, `single_b` `0/2` (`2/2` thermal rejections) vs `disagg_ab_k8v4` `2/2`; Stage 2, `single_b` `10/10` vs `disagg_ab_k8v4` `10/10` (`0` rejections on both arms). The Stage 1 contrast did not recur in Stage 2.
+
+### Future Optimizations (Deferred — Not Mutated Mid-Benchmark)
+
+- **Eliminate redundant 3x multi-chunk Rx `crc32c(mv)`:** An independent RTX 2080 Ti wire-parity audit (`32/32` parity, `512/512` exact `AffineK8V4` reasoning match, `12/12` NIAH) identified that multi-chunk receive computes `crc32c(mv)` three times per chunk (`~55–190 ms` latency opportunity at `S=4K..8K`). Deferred intentionally so all V2.1 receipts measure one frozen runtime.
+- **No adaptive scheduler yet:** This PR delivers the empirical operating-region map and policy findings only; zero production scheduler code is added.
+- **Passive-cooling / SDPA limits:** Unfused math SDPA on `sm_75` Tesla T4 requires `16 GiB` for attention logits at `S=16384` (`SKIPPED_VRAM_SPILL`); Flash/MemEff attention or chunked prefill is needed beyond `S=8192`.
 
 Charts: [`v21_quality_ppl_retrieval.svg`](live_receipts/charts/v21_quality_ppl_retrieval.svg), [`v21_stage1_crossover.svg`](live_receipts/charts/v21_stage1_crossover.svg), [`v21_stage2_paired_ci.svg`](live_receipts/charts/v21_stage2_paired_ci.svg), [`v21_sustained_load.svg`](live_receipts/charts/v21_sustained_load.svg).
 <!-- FABRIC_V21_SECTION_END -->

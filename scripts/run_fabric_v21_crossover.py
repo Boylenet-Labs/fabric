@@ -21,6 +21,7 @@ Modes:
 from __future__ import annotations
 
 import argparse
+import atexit
 import contextlib
 import functools
 import inspect
@@ -29,9 +30,11 @@ import math
 import queue
 import random
 import shlex
+import shutil
 import socket
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 from collections.abc import Callable
@@ -119,18 +122,20 @@ class GpuSampleV21:
 def _parse_int_hex(raw: str) -> int:
     text = raw.strip().lower()
     if not text or text in ("n/a", "[n/a]", "unknown"):
-        return 0
+        raise RuntimeError(f"unknown or missing throttle value from nvidia-smi: {raw!r}")
     if text.startswith("0x"):
         return int(text, 16)
     if text in ("active", "yes", "true", "1"):
         return 1
     if text in ("not active", "no", "false", "0"):
         return 0
-    return int(text, 16) if any(ch in text for ch in "abcdef") else int(text)
+    if any(ch in text for ch in "abcdef"):
+        return int(text, 16)
+    return int(text)
 
 
 def query_nvidia_smi_v21() -> GpuSampleV21:
-    """Query local GPU temperature, pstate, SM clock, throttle bits, and power."""
+    """Query local GPU temperature, pstate, SM clock, throttle bits, and power (fail-closed)."""
     cmd = [
         "nvidia-smi",
         "--query-gpu=temperature.gpu,pstate,clocks.sm,clocks_throttle_reasons.active,"
@@ -140,18 +145,29 @@ def query_nvidia_smi_v21() -> GpuSampleV21:
     proc = subprocess.run(cmd, capture_output=True, text=True, timeout=10, check=False)
     if proc.returncode != 0:
         raise RuntimeError(f"nvidia-smi failed ({proc.returncode}): {proc.stderr.strip()}")
-    parts = [p.strip() for p in proc.stdout.strip().splitlines()[0].split(",")]
+    lines = proc.stdout.strip().splitlines()
+    if not lines:
+        raise RuntimeError("nvidia-smi returned empty output")
+    parts = [p.strip() for p in lines[0].split(",")]
     if len(parts) < 6:
         raise RuntimeError(f"unexpected nvidia-smi CSV output: {proc.stdout!r}")
     temp_c = float(parts[0])
     pstate = parts[1]
-    sm_mhz = float(parts[2]) if parts[2] not in ("", "N/A", "[N/A]") else 0.0
+    if parts[2] in ("", "N/A", "[N/A]", "unknown"):
+        raise RuntimeError(f"unknown SM clock from nvidia-smi: {parts[2]!r}")
+    sm_mhz = float(parts[2])
     mask = _parse_int_hex(parts[3])
     flags = parse_throttle_mask_flags(mask)
     sw_col = _parse_int_hex(parts[4]) != 0
-    power_w = float(parts[5]) if parts[5] not in ("", "N/A", "[N/A]") else 0.0
+    if parts[5] in ("", "N/A", "[N/A]", "unknown"):
+        raise RuntimeError(f"unknown power draw from nvidia-smi: {parts[5]!r}")
+    power_w = float(parts[5])
     if not (math.isfinite(temp_c) and math.isfinite(sm_mhz) and math.isfinite(power_w)):
         raise RuntimeError(f"non-finite nvidia-smi telemetry: {parts!r}")
+    if temp_c <= 0.0 or power_w < 0.0 or sm_mhz < 0.0:
+        raise RuntimeError(
+            f"implausible nvidia-smi telemetry: temp={temp_c}C sm={sm_mhz}MHz power={power_w}W"
+        )
     return GpuSampleV21(
         timestamp_s=time.monotonic(),
         wall_s=time.time(),
@@ -273,28 +289,85 @@ def summarize_thermal_v21(
 
 
 class ThermalMonitorV21:
-    """Background GPU telemetry poller (supports 0.2s trial mode or 1.0s sustained mode)."""
+    """Fail-closed background GPU telemetry poller (thermal limit, stale & error aborts)."""
 
-    def __init__(self, *, interval_s: float = 0.2, abort_temp_c: float | None = None) -> None:
+    def __init__(
+        self,
+        *,
+        interval_s: float = 0.2,
+        abort_temp_c: float = SUSTAINED_ABORT_TEMP_C,
+        stale_timeout_s: float = 5.0,
+        sample_fn: Callable[[], GpuSampleV21] | None = None,
+        clock_fn: Callable[[], float] | None = None,
+    ) -> None:
         self._interval_s = interval_s
-        self._abort_temp_c = abort_temp_c
+        self._abort_temp_c = float(abort_temp_c)
+        self._stale_timeout_s = float(stale_timeout_s)
+        self._sample_fn = query_nvidia_smi_v21 if sample_fn is None else sample_fn
+        self._clock_fn = time.monotonic if clock_fn is None else clock_fn
         self._stop = threading.Event()
         self._samples: list[GpuSampleV21] = []
         self._thread: threading.Thread | None = None
         self._error: BaseException | None = None
         self.emergency_abort = False
+        self.abort_reason: str | None = None
+        self.last_sample_monotonic: float | None = None
+
+    def _validate_sample(self, sample: GpuSampleV21) -> str | None:
+        if (
+            not math.isfinite(sample.temp_c)
+            or not math.isfinite(sample.power_w)
+            or not math.isfinite(sample.sm_mhz)
+        ):
+            return f"telemetry_non_finite:temp={sample.temp_c},power={sample.power_w}"
+        if sample.temp_c <= 0.0 or sample.power_w < 0.0 or sample.sm_mhz < 0.0:
+            return f"telemetry_implausible:temp={sample.temp_c},power={sample.power_w}"
+        if sample.temp_c >= self._abort_temp_c:
+            return f"thermal_abort_temp_ge_{self._abort_temp_c:.1f}C:{sample.temp_c:.1f}C"
+        return None
+
+    def _trip_abort(self, reason: str, exc: BaseException | None = None) -> None:
+        self.emergency_abort = True
+        if self.abort_reason is None:
+            self.abort_reason = reason
+        if exc is not None and self._error is None:
+            self._error = exc
+
+    def check_health(self) -> bool:
+        """Return False and trip fail-closed abort if telemetry is stale or already aborted."""
+        if self.emergency_abort:
+            return False
+        if self.last_sample_monotonic is not None:
+            age_s = self._clock_fn() - self.last_sample_monotonic
+            if age_s > self._stale_timeout_s:
+                self._trip_abort(f"telemetry_stale:{age_s:.2f}s>{self._stale_timeout_s:.2f}s")
+                return False
+        return True
 
     def _run(self) -> None:
         while not self._stop.is_set():
             try:
-                sample = query_nvidia_smi_v21()
-                self._samples.append(sample)
-                if self._abort_temp_c is not None and sample.temp_c >= self._abort_temp_c:
-                    self.emergency_abort = True
-                    return
-            except BaseException as exc:  # pragma: no cover
-                self._error = exc
+                sample = self._sample_fn()
+            except BaseException as exc:
+                self._trip_abort(f"telemetry_loss:{type(exc).__name__}:{exc}", exc)
                 return
+            bad = self._validate_sample(sample)
+            if bad is not None:
+                if bad.startswith("thermal_abort_"):
+                    self._samples.append(sample)
+                    self.last_sample_monotonic = self._clock_fn()
+                self._trip_abort(bad)
+                return
+            now = self._clock_fn()
+            if (
+                self.last_sample_monotonic is not None
+                and (now - self.last_sample_monotonic) > self._stale_timeout_s
+            ):
+                gap = now - self.last_sample_monotonic
+                self._trip_abort(f"telemetry_stale:{gap:.2f}s>{self._stale_timeout_s:.2f}s")
+                return
+            self._samples.append(sample)
+            self.last_sample_monotonic = now
             self._stop.wait(self._interval_s)
 
     def start(self) -> None:
@@ -302,11 +375,22 @@ class ThermalMonitorV21:
         self._error = None
         self._stop.clear()
         self.emergency_abort = False
-        first = query_nvidia_smi_v21()
-        self._samples.append(first)
-        if self._abort_temp_c is not None and first.temp_c >= self._abort_temp_c:
-            self.emergency_abort = True
+        self.abort_reason = None
+        self.last_sample_monotonic = None
+        try:
+            first = self._sample_fn()
+        except BaseException as exc:
+            self._trip_abort(f"telemetry_loss:{type(exc).__name__}:{exc}", exc)
             return
+        bad = self._validate_sample(first)
+        if bad is not None:
+            if bad.startswith("thermal_abort_"):
+                self._samples.append(first)
+                self.last_sample_monotonic = self._clock_fn()
+            self._trip_abort(bad)
+            return
+        self._samples.append(first)
+        self.last_sample_monotonic = self._clock_fn()
         self._thread = threading.Thread(target=self._run, daemon=True)
         self._thread.start()
 
@@ -314,8 +398,6 @@ class ThermalMonitorV21:
         self._stop.set()
         if self._thread is not None:
             self._thread.join(timeout=5.0)
-        if self._error is not None:
-            raise RuntimeError(f"thermal monitor error: {self._error}") from self._error
         return list(self._samples)
 
 
@@ -713,7 +795,7 @@ def _worker_quality(args: argparse.Namespace) -> dict[str, Any]:
         KvEncoding.ROTATED_K4V4_L01_FP16,
     )
 
-    mon = ThermalMonitorV21(interval_s=1.0)
+    mon = ThermalMonitorV21(interval_s=1.0, abort_temp_c=SUSTAINED_ABORT_TEMP_C)
     mon.start()
     t0 = time.monotonic()
     workload_rows: list[dict[str, Any]] = []
@@ -782,6 +864,8 @@ def _worker_quality(args: argparse.Namespace) -> dict[str, Any]:
                 )
 
         for wid, _msgs, ids, max_gen, stop_eos, meta in specs:
+            if not mon.check_health():
+                break
             s_len = len(ids)
             ref_tokens: list[int] = []
             try:
@@ -810,6 +894,8 @@ def _worker_quality(args: argparse.Namespace) -> dict[str, Any]:
                 continue
 
             for enc in encodings:
+                if not mon.check_health():
+                    break
                 try:
                     rt_cache, rt_meta = _roundtrip_cache_triton(
                         torch,
@@ -972,7 +1058,9 @@ def _worker_quality(args: argparse.Namespace) -> dict[str, Any]:
     }
     return {
         "schema": "fabric.v21.quality_ppl.v1",
-        "status": "ok",
+        "status": "thermal_abort" if mon.emergency_abort else "ok",
+        "emergency_abort": mon.emergency_abort,
+        "abort_reason": mon.abort_reason,
         "model_profile": args.profile,
         "dtype": "fp16",
         "chat_template_enable_thinking": False,
@@ -1081,8 +1169,7 @@ def _worker_single_batch(args: argparse.Namespace) -> dict[str, Any]:
         raise RuntimeError(f"unexpected start cmd: {go_msg!r}")
 
     mon_interval = 1.0 if args.sustained_seconds > 0 else 0.2
-    abort_t = SUSTAINED_ABORT_TEMP_C if args.sustained_seconds > 0 else None
-    mon = ThermalMonitorV21(interval_s=mon_interval, abort_temp_c=abort_t)
+    mon = ThermalMonitorV21(interval_s=mon_interval, abort_temp_c=SUSTAINED_ABORT_TEMP_C)
     mon.start()
     t_wave0 = time.monotonic()
     completed: list[dict[str, Any]] = []
@@ -1104,7 +1191,7 @@ def _worker_single_batch(args: argparse.Namespace) -> dict[str, Any]:
             stop_requested = False
             active: list[dict[str, Any]] = []
             while not stop_requested or active:
-                if mon.emergency_abort:
+                if not mon.check_health():
                     break
                 # Pull available work when idle (or up to args.max_batch).
                 while (not stop_requested) and len(active) < args.max_batch:
@@ -1236,7 +1323,7 @@ def _worker_single_batch(args: argparse.Namespace) -> dict[str, Any]:
             queue_local = list(req_indices)
             active = []
             while queue_local or active:
-                if mon.emergency_abort:
+                if not mon.check_health():
                     break
                 while queue_local and len(active) < args.max_batch:
                     ridx = queue_local.pop(0)
@@ -1387,9 +1474,17 @@ def _worker_single_batch(args: argparse.Namespace) -> dict[str, Any]:
         }
         for c in completed
     ]
+    if mon.emergency_abort:
+        print(json.dumps({"event": "abort", "reason": mon.abort_reason}), flush=True)
+    sb_status = (
+        "thermal_abort"
+        if mon.emergency_abort
+        else ("ok" if (thermal["pure"] or args.sustained_seconds > 0) else "thermal_rejected")
+    )
     return {
-        "status": "ok" if (thermal["pure"] or args.sustained_seconds > 0) else "thermal_rejected",
+        "status": sb_status,
         "emergency_abort": mon.emergency_abort,
+        "abort_reason": mon.abort_reason,
         "seq_len": args.seq_len,
         "gen_len": args.gen_len,
         "wall_s": round(wall_s, 4),
@@ -1448,8 +1543,7 @@ def _worker_prefill_stream(args: argparse.Namespace) -> dict[str, Any]:
     sock.sendall(b"G")
 
     mon_interval = 1.0 if args.sustained_seconds > 0 else 0.2
-    abort_t = SUSTAINED_ABORT_TEMP_C if args.sustained_seconds > 0 else None
-    mon = ThermalMonitorV21(interval_s=mon_interval, abort_temp_c=abort_t)
+    mon = ThermalMonitorV21(interval_s=mon_interval, abort_temp_c=SUSTAINED_ABORT_TEMP_C)
     mon.start()
     t0 = time.monotonic()
     sent_recs: list[dict[str, Any]] = []
@@ -1461,7 +1555,7 @@ def _worker_prefill_stream(args: argparse.Namespace) -> dict[str, Any]:
             assert isinstance(tr, TcpZeroCopyTransport)
             ridx = 0
             while True:
-                if mon.emergency_abort:
+                if not mon.check_health():
                     break
                 if args.sustained_seconds > 0:
                     if time.monotonic() - t0 >= args.sustained_seconds:
@@ -1574,9 +1668,17 @@ def _worker_prefill_stream(args: argparse.Namespace) -> dict[str, Any]:
             "thermal": thermal,
             "sent": sent_recs,
         }
+    if mon.emergency_abort:
+        print(json.dumps({"event": "abort", "reason": mon.abort_reason}), flush=True)
+    pf_status = (
+        "thermal_abort"
+        if mon.emergency_abort
+        else ("ok" if (thermal["pure"] or args.sustained_seconds > 0) else "thermal_rejected")
+    )
     return {
-        "status": "ok" if (thermal["pure"] or args.sustained_seconds > 0) else "thermal_rejected",
+        "status": pf_status,
         "emergency_abort": mon.emergency_abort,
+        "abort_reason": mon.abort_reason,
         "sent_count": len(sent_recs),
         "sent": sent_recs,
         "samples_1hz": raw_samples,
@@ -1620,8 +1722,7 @@ def _worker_decode_stream(args: argparse.Namespace) -> dict[str, Any]:
         _recv_exact_into(conn, go_byte, deadline=time.monotonic() + 300.0)
         t0 = time.monotonic()
         mon_interval = 1.0 if args.sustained_seconds > 0 else 0.2
-        abort_t = SUSTAINED_ABORT_TEMP_C if args.sustained_seconds > 0 else None
-        mon = ThermalMonitorV21(interval_s=mon_interval, abort_temp_c=abort_t)
+        mon = ThermalMonitorV21(interval_s=mon_interval, abort_temp_c=SUSTAINED_ABORT_TEMP_C)
         mon.start()
 
         def _recv_loop() -> None:
@@ -1639,7 +1740,18 @@ def _worker_decode_stream(args: argparse.Namespace) -> dict[str, Any]:
                                 backend="triton",
                                 max_decoded_bytes=args.max_decoded_bytes,
                             )
-                        except (OSError, EOFError, RuntimeError):
+                        except EOFError:
+                            break
+                        except (RuntimeError, ValueError) as exc:
+                            recv_errors.append(exc)
+                            break
+                        except OSError as exc:
+                            if (
+                                not mon.emergency_abort
+                                and args.sustained_seconds <= 0
+                                and len(recv_meta) < args.concurrency
+                            ):
+                                recv_errors.append(exc)
                             break
                         handoff = _recv_len_json(tr._sock, deadline=time.monotonic() + 60.0)
                         if handoff.get("done"):
@@ -1681,7 +1793,7 @@ def _worker_decode_stream(args: argparse.Namespace) -> dict[str, Any]:
         eof_seen = False
         try:
             while not (eof_seen and not active):
-                if mon.emergency_abort or vram_spill_box:
+                if (not mon.check_health()) or vram_spill_box:
                     break
                 while (not eof_seen) and len(active) < args.max_batch:
                     if not active:
@@ -1859,13 +1971,30 @@ def _worker_decode_stream(args: argparse.Namespace) -> dict[str, Any]:
             "thermal": thermal,
             "wall_s": round(wall_s, 4),
         }
-    if recv_errors and not completed:
+    if recv_errors:
         raise recv_errors[0]
+    if mon.emergency_abort:
+        print(json.dumps({"event": "abort", "reason": mon.abort_reason}), flush=True)
     all_ttft = [float(c["ttft_ms"]) for c in completed]
     all_itl = [x for c in completed for x in c["itl_ms_raw"]]
+    expected_ok = (
+        bool(completed)
+        and (args.sustained_seconds > 0 or len(completed) == args.concurrency)
+        and all(bool(c["crc32c_ok"]) for c in completed)
+    )
+    dec_status = (
+        "thermal_abort"
+        if mon.emergency_abort
+        else (
+            "error_integrity"
+            if not expected_ok
+            else ("ok" if (thermal["pure"] or args.sustained_seconds > 0) else "thermal_rejected")
+        )
+    )
     return {
-        "status": "ok" if (thermal["pure"] or args.sustained_seconds > 0) else "thermal_rejected",
+        "status": dec_status,
         "emergency_abort": mon.emergency_abort,
+        "abort_reason": mon.abort_reason,
         "seq_len": args.seq_len,
         "gen_len": args.gen_len,
         "concurrency": args.concurrency,
@@ -1892,7 +2021,7 @@ def _worker_decode_stream(args: argparse.Namespace) -> dict[str, Any]:
             else percentile([float(c["itl_p99"]) for c in completed], 99.0),
             4,
         ),
-        "crc32c_all_ok": all(bool(c["crc32c_ok"]) for c in completed),
+        "crc32c_all_ok": expected_ok,
         "requests": [{k: v for k, v in c.items() if k != "itl_ms_raw"} for c in completed],
         "samples_1hz": raw_samples,
         "prep": prep,
@@ -1909,10 +2038,12 @@ def _read_final_json_line(stdout_text: str) -> dict[str, Any]:
 
 
 class _RemoteOrchestrator:
-    """SSH orchestrator guaranteeing clean service stop/restore around `.220` GPU work."""
+    """SSH orchestrator for the two GPU workers."""
 
     def __init__(self, args: argparse.Namespace) -> None:
         self.args = args
+        self._ssh_ctrl_dir = tempfile.mkdtemp(prefix="fabric-ssh-")
+        atexit.register(shutil.rmtree, self._ssh_ctrl_dir, True)
         self.nodes = {
             "node_a": {
                 "ssh": args.node_a_ssh,
@@ -1937,6 +2068,7 @@ class _RemoteOrchestrator:
 
     def _popen_ssh(self, node: str, cmd_args: list[str]) -> subprocess.Popen[str]:
         remote = " ".join(shlex.quote(x) for x in [*self._script(node), *cmd_args])
+        ctrl_path = f"{self._ssh_ctrl_dir}/cm-%C"
         return subprocess.Popen(
             [
                 "ssh",
@@ -1949,7 +2081,7 @@ class _RemoteOrchestrator:
                 "-o",
                 "ControlPersist=30m",
                 "-o",
-                "ControlPath=/dev/shm/bd-fabric-ssh-%C",
+                f"ControlPath={ctrl_path}",
                 self.nodes[node]["ssh"],
                 remote,
             ],
@@ -2126,9 +2258,29 @@ class _RemoteOrchestrator:
                 }
             comb_e = float(p_res["thermal"]["energy_j"]) + float(d_res["thermal"]["energy_j"])
             tot_tok = int(d_res.get("tokens_generated", 0))
-            pure = (p_res.get("status") == "ok") and (d_res.get("status") == "ok")
+            crc_ok = bool(d_res.get("crc32c_all_ok", False))
+            tokens_complete = tot_tok == concurrency * gen_len
+            pure = (
+                (p_res.get("status") == "ok")
+                and (d_res.get("status") == "ok")
+                and crc_ok
+                and tokens_complete
+            )
+            disagg_status = (
+                "thermal_abort"
+                if (p_res.get("emergency_abort") or d_res.get("emergency_abort"))
+                else (
+                    "error_integrity"
+                    if (
+                        p_res.get("status") == "ok"
+                        and d_res.get("status") == "ok"
+                        and not (crc_ok and tokens_complete)
+                    )
+                    else ("ok" if pure else "thermal_rejected")
+                )
+            )
             out = {
-                "status": "ok" if pure else "thermal_rejected",
+                "status": disagg_status,
                 "attempt": attempt,
                 "seq_len": seq_len,
                 "gen_len": gen_len,
@@ -2143,11 +2295,11 @@ class _RemoteOrchestrator:
                 "itl_p99_ms": float(d_res["itl_p99_ms"]),
                 "combined_energy_j": round(comb_e, 6),
                 "combined_joules_per_token": round(comb_e / max(1, tot_tok), 6),
-                "crc32c_all_ok": bool(d_res.get("crc32c_all_ok", False)),
+                "crc32c_all_ok": crc_ok,
                 "prefill": p_res,
                 "decode": d_res,
             }
-            if pure:
+            if pure or disagg_status in ("thermal_abort", "error_integrity"):
                 return out
         return out
 
@@ -2326,6 +2478,11 @@ class _RemoteOrchestrator:
                 tb.start()
                 ta.join(timeout=960)
                 tb.join(timeout=960)
+                if ta.is_alive() or tb.is_alive():
+                    for pr_kill in procs_wc.values():
+                        with contextlib.suppress(OSError):
+                            pr_kill.terminate()
+                    raise RuntimeError("dual_indep_work_conserving worker thread timed out")
                 wall_s = max(1e-6, time.monotonic() - t0)
                 if wc_errs:
                     raise wc_errs[0]
@@ -2428,9 +2585,19 @@ class _RemoteOrchestrator:
             results_ab: dict[str, dict[str, Any]] = {}
             errs: list[BaseException] = []
 
+            abort_evt = threading.Event()
+
+            def _stop_all_peers() -> None:
+                abort_evt.set()
+                for peer_pr in procs.values():
+                    if peer_pr.stdin is not None:
+                        with contextlib.suppress(BrokenPipeError, OSError):
+                            peer_pr.stdin.write(json.dumps({"cmd": "stop"}) + "\n")
+                            peer_pr.stdin.flush()
+
             def _next_req() -> int | None:
                 nonlocal next_idx
-                if time.monotonic() - t0 >= duration_s:
+                if abort_evt.is_set() or (time.monotonic() - t0 >= duration_s):
                     return None
                 with q_lock:
                     val = next_idx % 32
@@ -2458,6 +2625,9 @@ class _RemoteOrchestrator:
                         s = ln.strip()
                         if not s:
                             continue
+                        if s.startswith('{"event": "abort"') or s.startswith('{"event":"abort"'):
+                            _stop_all_peers()
+                            continue
                         if s.startswith('{"event": "done"') or s.startswith('{"event":"done"'):
                             r = _next_req()
                             if r is not None:
@@ -2482,9 +2652,14 @@ class _RemoteOrchestrator:
                             pr.stdin.flush()
                     _out, err = pr.communicate(timeout=120)
                     if pr.returncode != 0:
+                        _stop_all_peers()
                         raise RuntimeError(f"sustained exit {pr.returncode} on {n}: {err}")
-                    results_ab[n] = _read_final_json_line("\n".join(lines))
+                    parsed = _read_final_json_line("\n".join(lines))
+                    results_ab[n] = parsed
+                    if parsed.get("emergency_abort"):
+                        _stop_all_peers()
                 except BaseException as exc:
+                    _stop_all_peers()
                     errs.append(exc)
 
             ta = threading.Thread(target=_drive, args=("node_a", procs["node_a"]))
@@ -2493,6 +2668,12 @@ class _RemoteOrchestrator:
             tb.start()
             ta.join(timeout=duration_s + 300)
             tb.join(timeout=duration_s + 300)
+            if ta.is_alive() or tb.is_alive():
+                _stop_all_peers()
+                for peer_pr in procs.values():
+                    with contextlib.suppress(OSError):
+                        peer_pr.terminate()
+                raise RuntimeError("sustained dual_indep worker thread timed out")
             if errs:
                 raise errs[0]
             return _summarize_sustained(
@@ -2588,25 +2769,62 @@ class _RemoteOrchestrator:
         p_proc.stdin.write(json.dumps({"cmd": "go"}) + "\n")
         p_proc.stdin.flush()
         d_lines: list[str] = []
+        p_lines: list[str] = []
+        abort_evt = threading.Event()
+        p_lock = threading.Lock()
+
+        def _stop_disagg_peers() -> None:
+            abort_evt.set()
+            if p_proc.stdin is None:
+                return
+            with p_lock, contextlib.suppress(BrokenPipeError, OSError):
+                p_proc.stdin.write(json.dumps({"cmd": "stop"}) + "\n")
+                p_proc.stdin.flush()
+
+        def _watch_prefill() -> None:
+            assert p_proc.stdout is not None
+            for pln in p_proc.stdout:
+                ps = pln.strip()
+                if not ps:
+                    continue
+                if ps.startswith('{"event": "abort"') or ps.startswith('{"event":"abort"'):
+                    _stop_disagg_peers()
+                    continue
+                p_lines.append(ps)
+
+        p_watcher = threading.Thread(target=_watch_prefill, daemon=True)
+        p_watcher.start()
         t0 = time.monotonic()
         for ln in d_proc.stdout:
             s = ln.strip()
             if not s:
                 continue
+            if s.startswith('{"event": "abort"') or s.startswith('{"event":"abort"'):
+                _stop_disagg_peers()
+                continue
             if s.startswith('{"event": "done"') or s.startswith('{"event":"done"'):
-                with contextlib.suppress(BrokenPipeError, OSError):
-                    if time.monotonic() - t0 >= duration_s:
+                with p_lock, contextlib.suppress(BrokenPipeError, OSError):
+                    if abort_evt.is_set() or (time.monotonic() - t0 >= duration_s):
                         p_proc.stdin.write(json.dumps({"cmd": "stop"}) + "\n")
                     else:
                         p_proc.stdin.write(json.dumps({"cmd": "credit"}) + "\n")
                     p_proc.stdin.flush()
             else:
                 d_lines.append(s)
-        p_out, p_err = p_proc.communicate(timeout=duration_s + 300)
-        _d_out, d_err = d_proc.communicate(timeout=duration_s + 300)
-        if p_proc.returncode != 0 or d_proc.returncode != 0:
+        _stop_disagg_peers()
+        p_watcher.join(timeout=duration_s + 300)
+        if p_watcher.is_alive():
+            with contextlib.suppress(OSError):
+                p_proc.terminate()
+            raise RuntimeError("sustained prefill watcher timed out")
+        assert p_proc.stderr is not None and d_proc.stderr is not None
+        p_err = p_proc.stderr.read()
+        d_err = d_proc.stderr.read()
+        p_rc = p_proc.wait(timeout=120)
+        d_rc = d_proc.wait(timeout=120)
+        if p_rc != 0 or d_rc != 0:
             raise RuntimeError(f"sustained disagg error: p={p_err} d={d_err}")
-        p_res = _read_final_json_line(p_out)
+        p_res = _read_final_json_line("\n".join(p_lines))
         d_res = _read_final_json_line("\n".join(d_lines))
         return _summarize_sustained(arm_id, duration_s, seq_len, gen_len, concurrency, p_res, d_res)
 
@@ -2642,6 +2860,10 @@ def _summarize_sustained(
         m_itl_p50 = [float(r["itl_p50"]) for r in m_reqs]
         m_itl_p95 = [float(r["itl_p95"]) for r in m_reqs]
         m_itl_p99 = [float(r["itl_p99"]) for r in m_reqs]
+        a_aborted = bool(res_a.get("emergency_abort"))
+        b_aborted = bool(res_b.get("emergency_abort"))
+        a_status = "ok" if m_sa else ("missing_post_abort" if a_aborted else "missing")
+        b_status = "ok" if m_sb else ("missing_post_abort" if b_aborted else "missing")
         buckets.append(
             {
                 "minute": m,
@@ -2653,21 +2875,31 @@ def _summarize_sustained(
                 "itl_p50_ms": round(percentile(m_itl_p50, 50.0), 3),
                 "itl_p95_ms": round(percentile(m_itl_p95, 95.0), 3),
                 "itl_p99_ms": round(percentile(m_itl_p99, 99.0), 3),
-                "node_a_mean_sm_mhz": round(
-                    sum(float(s["sm_mhz"]) for s in m_sa) / max(1, len(m_sa)), 1
+                "node_a_valid_samples": len(m_sa),
+                "node_b_valid_samples": len(m_sb),
+                "node_a_telemetry_status": a_status,
+                "node_b_telemetry_status": b_status,
+                "node_a_mean_sm_mhz": (
+                    round(sum(float(s["sm_mhz"]) for s in m_sa) / len(m_sa), 1) if m_sa else None
                 ),
-                "node_b_mean_sm_mhz": round(
-                    sum(float(s["sm_mhz"]) for s in m_sb) / max(1, len(m_sb)), 1
+                "node_b_mean_sm_mhz": (
+                    round(sum(float(s["sm_mhz"]) for s in m_sb) / len(m_sb), 1) if m_sb else None
                 ),
-                "node_a_max_temp_c": round(max((float(s["temp_c"]) for s in m_sa), default=0.0), 1),
-                "node_b_max_temp_c": round(max((float(s["temp_c"]) for s in m_sb), default=0.0), 1),
-                "node_a_mean_power_w": round(
-                    sum(float(s["power_w"]) for s in m_sa) / max(1, len(m_sa)), 2
+                "node_a_max_temp_c": (
+                    round(max(float(s["temp_c"]) for s in m_sa), 1) if m_sa else None
                 ),
-                "node_b_mean_power_w": round(
-                    sum(float(s["power_w"]) for s in m_sb) / max(1, len(m_sb)), 2
+                "node_b_max_temp_c": (
+                    round(max(float(s["temp_c"]) for s in m_sb), 1) if m_sb else None
                 ),
-                "combined_j_per_tok": round((m_ea + m_eb) / max(1, m_tok), 4),
+                "node_a_mean_power_w": (
+                    round(sum(float(s["power_w"]) for s in m_sa) / len(m_sa), 2) if m_sa else None
+                ),
+                "node_b_mean_power_w": (
+                    round(sum(float(s["power_w"]) for s in m_sb) / len(m_sb), 2) if m_sb else None
+                ),
+                "combined_j_per_tok": (
+                    round((m_ea + m_eb) / m_tok, 4) if (m_tok > 0 and m_sa and m_sb) else None
+                ),
             }
         )
 
@@ -2683,9 +2915,9 @@ def _summarize_sustained(
             "sw_thermal_onset_s": round(sw_hits[0], 1) if sw_hits else None,
             "sw_thermal_duration_s": len(sw_hits),
             "hw_throttle_duration_s": len(hw_hits),
-            "max_temp_c": round(max((float(s["temp_c"]) for s in samples), default=0.0), 1),
-            "min_sm_mhz": round(min((float(s["sm_mhz"]) for s in samples), default=0.0), 1),
-            "max_sm_mhz": round(max((float(s["sm_mhz"]) for s in samples), default=0.0), 1),
+            "max_temp_c": round(max(float(s["temp_c"]) for s in samples), 1) if samples else None,
+            "min_sm_mhz": round(min(float(s["sm_mhz"]) for s in samples), 1) if samples else None,
+            "max_sm_mhz": round(max(float(s["sm_mhz"]) for s in samples), 1) if samples else None,
             "samples_count": len(samples),
         }
 
@@ -2697,14 +2929,26 @@ def _summarize_sustained(
     decay_pct = (
         ((m_last["tok_s"] - m1["tok_s"]) / max(1e-9, m1["tok_s"])) * 100.0 if m1["tok_s"] else 0.0
     )
-    a_sm_drift = (
-        (m_last["node_a_mean_sm_mhz"] - m1["node_a_mean_sm_mhz"])
-        / max(1.0, m1["node_a_mean_sm_mhz"])
-    ) * 100.0
-    b_sm_drift = (
-        (m_last["node_b_mean_sm_mhz"] - m1["node_b_mean_sm_mhz"])
-        / max(1.0, m1["node_b_mean_sm_mhz"])
-    ) * 100.0
+    a_m1_sm = m1["node_a_mean_sm_mhz"]
+    a_ml_sm = m_last["node_a_mean_sm_mhz"]
+    b_m1_sm = m1["node_b_mean_sm_mhz"]
+    b_ml_sm = m_last["node_b_mean_sm_mhz"]
+    a_sm_drift: float | None = (
+        round(((a_ml_sm - a_m1_sm) / max(1.0, a_m1_sm)) * 100.0, 2)
+        if (a_m1_sm is not None and a_ml_sm is not None)
+        else None
+    )
+    b_sm_drift: float | None = (
+        round(((b_ml_sm - b_m1_sm) / max(1.0, b_m1_sm)) * 100.0, 2)
+        if (b_m1_sm is not None and b_ml_sm is not None)
+        else None
+    )
+    a_steady_vals = [
+        float(b["node_a_max_temp_c"]) for b in steady if b["node_a_max_temp_c"] is not None
+    ]
+    b_steady_vals = [
+        float(b["node_b_max_temp_c"]) for b in steady if b["node_b_max_temp_c"] is not None
+    ]
     return {
         "arm_id": arm_id,
         "arm_label": f"{arm_id} (S={seq_len}, G={gen_len}, C={concurrency})",
@@ -2713,6 +2957,7 @@ def _summarize_sustained(
         "gen_len": gen_len,
         "concurrency": concurrency,
         "emergency_abort": bool(res_a.get("emergency_abort") or res_b.get("emergency_abort")),
+        "abort_reason": res_a.get("abort_reason") or res_b.get("abort_reason"),
         "total_requests": len(reqs),
         "total_tokens": tot_tok,
         "overall_tok_s": round(tot_tok / max(1.0, float(duration_s)), 4),
@@ -2721,13 +2966,13 @@ def _summarize_sustained(
         "min1_tok_s": m1["tok_s"],
         "min_last_tok_s": m_last["tok_s"],
         "tok_s_decay_pct": round(decay_pct, 2),
-        "node_a_sm_drift_pct": round(a_sm_drift, 2),
-        "node_b_sm_drift_pct": round(b_sm_drift, 2),
-        "node_a_steady_temp_c": round(
-            sum(float(b["node_a_max_temp_c"]) for b in steady) / len(steady), 1
+        "node_a_sm_drift_pct": a_sm_drift,
+        "node_b_sm_drift_pct": b_sm_drift,
+        "node_a_steady_temp_c": (
+            round(sum(a_steady_vals) / len(a_steady_vals), 1) if a_steady_vals else None
         ),
-        "node_b_steady_temp_c": round(
-            sum(float(b["node_b_max_temp_c"]) for b in steady) / len(steady), 1
+        "node_b_steady_temp_c": (
+            round(sum(b_steady_vals) / len(b_steady_vals), 1) if b_steady_vals else None
         ),
         "node_a_throttle": _throttle_info(sa),
         "node_b_throttle": _throttle_info(sb),

@@ -3,15 +3,25 @@
 
 from __future__ import annotations
 
+import argparse
+import io
 import json
+import stat
+import subprocess
 import sys
+import threading
+import time
 from pathlib import Path
+from typing import Any
+
+import pytest
 
 _REPO_ROOT = Path(__file__).resolve().parents[1]
 _SCRIPTS = _REPO_ROOT / "scripts"
 if str(_SCRIPTS) not in sys.path:
     sys.path.insert(0, str(_SCRIPTS))
 
+import run_fabric_v21_crossover as crossover  # noqa: E402
 from fabric_v21_lib import (  # noqa: E402
     NEEDLE_CHECKSUM,
     NEEDLE_KEY,
@@ -312,3 +322,443 @@ def test_throttle_mask_bits_and_svg_renderers() -> None:
         }
     )
     assert "<svg" in sus_svg and json.dumps("WC")
+
+
+def _mk_sample(
+    ts: float = 10.0,
+    temp_c: float = 65.0,
+    power_w: float = 50.0,
+    sm_mhz: float = 1500.0,
+    pstate: str = "P0",
+) -> crossover.GpuSampleV21:
+    return crossover.GpuSampleV21(
+        timestamp_s=ts,
+        wall_s=1000.0 + ts,
+        temp_c=temp_c,
+        pstate=pstate,
+        sm_mhz=sm_mhz,
+        throttle_mask=0,
+        sw_thermal_slowdown=False,
+        hw_thermal_slowdown=False,
+        hw_power_brake_slowdown=False,
+        power_w=power_w,
+    )
+
+
+def test_query_nvidia_smi_and_parse_hex_fail_closed(monkeypatch: pytest.MonkeyPatch) -> None:
+    # Positive control: valid CSV sample succeeds.
+    def _ok_run(*_a: Any, **_kw: Any) -> subprocess.CompletedProcess[str]:
+        return subprocess.CompletedProcess(
+            args=["nvidia-smi"],
+            returncode=0,
+            stdout="62, P8, 300, 0x0000000000000000, Not Active, 14.5\n",
+            stderr="",
+        )
+
+    monkeypatch.setattr(subprocess, "run", _ok_run)
+    sample = crossover.query_nvidia_smi_v21()
+    assert sample.temp_c == 62.0 and sample.power_w == 14.5 and sample.sm_mhz == 300.0
+
+    # Negative controls: unknown/empty/non-finite/implausible values fail closed.
+    bad_outputs = [
+        "62, P8, N/A, 0x0, Not Active, 14.5\n",
+        "62, P8, 300, unknown, Not Active, 14.5\n",
+        "62, P8, 300, 0x0, Not Active, [N/A]\n",
+        "0, P8, 300, 0x0, Not Active, 14.5\n",
+        "62, P8, 300, 0x0, Not Active, -1.0\n",
+        "nan, P8, 300, 0x0, Not Active, 14.5\n",
+    ]
+    for bad in bad_outputs:
+
+        def _bad_run(*_a: Any, _out: str = bad, **_kw: Any) -> subprocess.CompletedProcess[str]:
+            return subprocess.CompletedProcess(
+                args=["nvidia-smi"], returncode=0, stdout=_out, stderr=""
+            )
+
+        monkeypatch.setattr(subprocess, "run", _bad_run)
+        with pytest.raises(RuntimeError):
+            crossover.query_nvidia_smi_v21()
+
+    with pytest.raises(RuntimeError):
+        crossover._parse_int_hex("")
+    with pytest.raises(RuntimeError):
+        crossover._parse_int_hex("unknown")
+    assert crossover._parse_int_hex("Not Active") == 0
+    assert crossover._parse_int_hex("0x20") == 0x20
+
+
+def test_thermal_monitor_fail_closed_fault_injection() -> None:
+    # 1. Positive control: healthy reading stays running.
+    ok_mon = crossover.ThermalMonitorV21(
+        interval_s=0.01,
+        abort_temp_c=90.0,
+        stale_timeout_s=5.0,
+        sample_fn=lambda: _mk_sample(temp_c=68.0),
+        clock_fn=lambda: 100.0,
+    )
+    ok_mon.start()
+    time.sleep(0.03)
+    assert ok_mon.check_health() is True
+    samples = ok_mon.stop()
+    assert len(samples) >= 1 and ok_mon.emergency_abort is False and ok_mon.abort_reason is None
+
+    # 2. Telemetry loss (exception) on start fails closed.
+    def _boom() -> crossover.GpuSampleV21:
+        raise RuntimeError("nvidia-smi crashed")
+
+    loss_mon = crossover.ThermalMonitorV21(interval_s=0.01, sample_fn=_boom)
+    loss_mon.start()
+    assert loss_mon.emergency_abort is True
+    assert loss_mon.abort_reason is not None
+    assert loss_mon.abort_reason.startswith("telemetry_loss:")
+    loss_mon.stop()
+
+    # 3. Telemetry loss mid-run fails closed.
+    calls = {"n": 0}
+
+    def _flaky() -> crossover.GpuSampleV21:
+        calls["n"] += 1
+        if calls["n"] >= 2:
+            raise OSError("driver hang")
+        return _mk_sample(temp_c=65.0)
+
+    mid_mon = crossover.ThermalMonitorV21(interval_s=0.01, sample_fn=_flaky)
+    mid_mon.start()
+    time.sleep(0.05)
+    mid_mon.stop()
+    assert mid_mon.emergency_abort is True
+    assert mid_mon.abort_reason is not None and "telemetry_loss:" in mid_mon.abort_reason
+
+    # 4. Implausible (0 C, negative power, NaN) readings fail closed.
+    for bad_s, prefix in (
+        (_mk_sample(temp_c=0.0), "telemetry_implausible:"),
+        (_mk_sample(power_w=-5.0), "telemetry_implausible:"),
+        (_mk_sample(temp_c=float("nan")), "telemetry_non_finite:"),
+    ):
+        imp_mon = crossover.ThermalMonitorV21(interval_s=0.01, sample_fn=lambda _s=bad_s: _s)
+        imp_mon.start()
+        imp_mon.stop()
+        assert imp_mon.emergency_abort is True
+        assert imp_mon.abort_reason is not None and imp_mon.abort_reason.startswith(prefix)
+
+    # 5. >= 90 C emergency thermal abort trips fail closed and retains the peak sample.
+    hot_mon = crossover.ThermalMonitorV21(
+        interval_s=0.01,
+        abort_temp_c=90.0,
+        sample_fn=lambda: _mk_sample(temp_c=90.5),
+    )
+    hot_mon.start()
+    hot_samples = hot_mon.stop()
+    assert hot_mon.emergency_abort is True
+    assert hot_mon.abort_reason is not None
+    assert hot_mon.abort_reason.startswith("thermal_abort_temp_ge_90.0C:")
+    assert len(hot_samples) == 1 and hot_samples[0].temp_c == 90.5
+
+    # 6. Stale telemetry fails closed via check_health() AND background _run().
+    now = {"t": 10.0}
+    stale_mon = crossover.ThermalMonitorV21(
+        interval_s=0.01,
+        stale_timeout_s=5.0,
+        sample_fn=lambda: _mk_sample(temp_c=65.0),
+        clock_fn=lambda: now["t"],
+    )
+    stale_mon.start()
+    now["t"] = 20.0
+    assert stale_mon.check_health() is False
+    assert stale_mon.emergency_abort is True
+    assert stale_mon.abort_reason is not None and stale_mon.abort_reason.startswith(
+        "telemetry_stale:"
+    )
+    stale_mon.stop()
+
+    now2 = {"t": 10.0}
+    seq = {"n": 0}
+
+    def _advancing_clock() -> float:
+        return now2["t"]
+
+    def _slow_sample() -> crossover.GpuSampleV21:
+        seq["n"] += 1
+        if seq["n"] == 2:
+            now2["t"] = 25.0
+        return _mk_sample(temp_c=65.0)
+
+    bg_stale_mon = crossover.ThermalMonitorV21(
+        interval_s=0.01,
+        stale_timeout_s=5.0,
+        sample_fn=_slow_sample,
+        clock_fn=_advancing_clock,
+    )
+    bg_stale_mon.start()
+    time.sleep(0.05)
+    bg_stale_mon.stop()
+    assert bg_stale_mon.emergency_abort is True
+    assert bg_stale_mon.abort_reason is not None and bg_stale_mon.abort_reason.startswith(
+        "telemetry_stale:"
+    )
+
+    # 7. Ensure no worker passes abort_temp_c=None anywhere in crossover script.
+    src = (_SCRIPTS / "run_fabric_v21_crossover.py").read_text(encoding="utf-8")
+    assert "abort_temp_c=None" not in src
+    assert "abort_t = SUSTAINED_ABORT_TEMP_C if args.sustained_seconds > 0 else None" not in src
+
+
+def test_summarize_sustained_missing_post_abort_returns_null() -> None:
+    def _mk_reqs(n: int) -> list[dict[str, Any]]:
+        return [
+            {
+                "done_s": 10.0 + i * 60.0,
+                "tokens_count": 128,
+                "ttft_ms": 1200.0,
+                "itl_p50": 50.0,
+                "itl_p95": 55.0,
+                "itl_p99": 60.0,
+            }
+            for i in range(n)
+        ]
+
+    # Node A aborted at t=153 s (samples only in minutes 1..3), Node B ran full 15 min.
+    sa = [
+        {
+            "elapsed_s": float(t),
+            "temp_c": 70.0 + min(20.0, t / 8.0),
+            "sm_mhz": 1500.0,
+            "power_w": 55.0,
+            "throttle_mask": 0x20 if t >= 102 else 0,
+            "sw_thermal_slowdown": t >= 102,
+        }
+        for t in range(153)
+    ]
+    sb = [
+        {
+            "elapsed_s": float(t),
+            "temp_c": 78.0,
+            "sm_mhz": 1200.0,
+            "power_w": 50.0,
+            "throttle_mask": 0,
+            "sw_thermal_slowdown": False,
+        }
+        for t in range(900)
+    ]
+    res_a = {
+        "emergency_abort": True,
+        "abort_reason": "thermal_abort_temp_ge_90.0C:90.0C",
+        "requests": _mk_reqs(3),
+        "samples_1hz": sa,
+        "thermal": {"energy_j": 8415.0, "pre_trial_temp_c": 59.0, "pre_trial_pstate": "P8"},
+    }
+    res_b = {
+        "emergency_abort": False,
+        "abort_reason": None,
+        "requests": _mk_reqs(15),
+        "samples_1hz": sb,
+        "thermal": {"energy_j": 45000.0, "pre_trial_temp_c": 64.0, "pre_trial_pstate": "P8"},
+    }
+    out = crossover._summarize_sustained(
+        "dual_indep_work_conserving", 900, 2048, 128, 4, res_a, res_b
+    )
+    assert out["emergency_abort"] is True
+    assert out["abort_reason"] == "thermal_abort_temp_ge_90.0C:90.0C"
+    assert out["node_a_steady_temp_c"] is None
+    assert out["node_a_sm_drift_pct"] is None
+    assert out["node_b_steady_temp_c"] == 78.0
+    assert out["node_b_sm_drift_pct"] == 0.0
+    for b in out["minute_buckets"]:
+        if b["minute"] <= 3:
+            assert b["node_a_telemetry_status"] == "ok"
+            assert b["node_a_valid_samples"] > 0
+            assert b["node_a_max_temp_c"] is not None
+            assert b["combined_j_per_tok"] is not None
+        else:
+            assert b["node_a_telemetry_status"] == "missing_post_abort"
+            assert b["node_a_valid_samples"] == 0
+            assert b["node_a_max_temp_c"] is None
+            assert b["node_a_mean_sm_mhz"] is None
+            assert b["node_a_mean_power_w"] is None
+            assert b["combined_j_per_tok"] is None
+
+
+class _FakePipeIn(io.StringIO):
+    def __init__(self, on_write: Any = None) -> None:
+        super().__init__()
+        self.writes: list[str] = []
+        self._on_write = on_write
+
+    def write(self, s: str) -> int:
+        self.writes.append(s)
+        if self._on_write is not None:
+            self._on_write(s)
+        return len(s)
+
+    def flush(self) -> None:
+        return None
+
+
+class _FakeProc:
+    def __init__(
+        self,
+        lines: list[str],
+        *,
+        on_write: Any = None,
+        wait_for_stop: bool = False,
+        ready_first: bool = True,
+    ) -> None:
+        self.returncode = 0
+        self._stop_evt = threading.Event()
+        self._wait_for_stop = wait_for_stop
+        self.stopped_by_cmd = False
+        self._lines = list(lines)
+
+        def _handle(s: str) -> None:
+            if '"cmd": "stop"' in s or '"cmd":"stop"' in s:
+                self.stopped_by_cmd = True
+                self._stop_evt.set()
+            if on_write is not None:
+                on_write(s)
+
+        self.stdin = _FakePipeIn(_handle)
+        self.stderr = io.StringIO("")
+        self.stdout = self._iter_stdout(ready_first)
+
+    def _iter_stdout(self, ready_first: bool) -> Any:
+        proc = self
+
+        class _Out:
+            def __init__(self) -> None:
+                self._idx = 0
+
+            def readline(self) -> str:
+                if proc._wait_for_stop and self._idx >= (1 if ready_first else 2):
+                    proc._stop_evt.wait(timeout=2.0)
+                if self._idx < len(proc._lines):
+                    val = proc._lines[self._idx]
+                    self._idx += 1
+                    return val
+                return ""
+
+            def __iter__(self) -> Any:
+                while True:
+                    ln = self.readline()
+                    if not ln:
+                        break
+                    yield ln
+
+        return _Out()
+
+    def communicate(self, timeout: float = 30.0) -> tuple[str, str]:
+        self._stop_evt.wait(timeout=min(timeout, 2.0))
+        return ("", "")
+
+    def wait(self, timeout: float = 30.0) -> int:
+        self._stop_evt.wait(timeout=min(timeout, 2.0))
+        return self.returncode
+
+    def terminate(self) -> None:
+        self._stop_evt.set()
+
+
+def _make_dummy_orch() -> crossover._RemoteOrchestrator:
+    ns = argparse.Namespace(
+        node_a_ssh="node-a",
+        node_a_tcp_ip="127.0.0.1",
+        node_a_python="python3",
+        node_a_model="dummy-model",
+        node_b_ssh="node-b",
+        node_b_tcp_ip="127.0.0.1",
+        node_b_python="python3",
+        node_b_model="dummy-model",
+        remote_dir=".",
+        oob_port=0,
+        max_frame_bytes=268_435_456,
+        max_decoded_bytes=268_435_456,
+        thermal_target_c=68.0,
+        thermal_reject_c=82.0,
+        profile="qwen3-1.7b",
+    )
+    return crossover._RemoteOrchestrator(ns)
+
+
+def test_ssh_ctrl_dir_is_private_0700_tempdir() -> None:
+    orch = _make_dummy_orch()
+    ctrl_dir = Path(orch._ssh_ctrl_dir)
+    assert ctrl_dir.is_dir()
+    assert not str(ctrl_dir).startswith("/dev/shm/bd-fabric-ssh-")
+    assert stat.S_IMODE(ctrl_dir.stat().st_mode) == 0o700
+
+
+def test_sustained_coordinated_dual_node_abort(monkeypatch: pytest.MonkeyPatch) -> None:
+    sample_ok = {
+        "elapsed_s": 1.0,
+        "temp_c": 70.0,
+        "sm_mhz": 1500.0,
+        "power_w": 50.0,
+        "throttle_mask": 0,
+        "sw_thermal_slowdown": False,
+    }
+    res_abort_a = {
+        "status": "thermal_abort",
+        "emergency_abort": True,
+        "abort_reason": "thermal_abort_temp_ge_90.0C:90.0C",
+        "requests": [],
+        "samples_1hz": [sample_ok],
+        "thermal": {"energy_j": 50.0},
+    }
+    res_ok_b = {
+        "status": "ok",
+        "emergency_abort": False,
+        "abort_reason": None,
+        "requests": [],
+        "samples_1hz": [sample_ok],
+        "thermal": {"energy_j": 50.0},
+    }
+
+    # Case 1: dual_indep_work_conserving — Node A abort must send stop to Node B.
+    orch1 = _make_dummy_orch()
+    proc_a1 = _FakeProc(
+        [
+            '{"event":"ready"}\n',
+            '{"event":"abort","reason":"thermal_abort_temp_ge_90.0C:90.0C"}\n',
+            json.dumps(res_abort_a) + "\n",
+        ]
+    )
+    proc_b1 = _FakeProc(
+        ['{"event":"ready"}\n', json.dumps(res_ok_b) + "\n"],
+        wait_for_stop=True,
+    )
+    seq1 = iter([proc_a1, proc_b1])
+    monkeypatch.setattr(orch1, "_popen_ssh", lambda _n, _args: next(seq1))
+    out1 = orch1.run_sustained_arm(
+        "dual_indep_work_conserving", duration_s=900, seq_len=2048, gen_len=128, concurrency=4
+    )
+    assert proc_b1.stopped_by_cmd is True
+    assert out1["emergency_abort"] is True
+    assert out1["abort_reason"] == "thermal_abort_temp_ge_90.0C:90.0C"
+
+    # Case 2: pipelined_disagg_k8v4 — Node A (prefill) abort must send stop cleanly.
+    orch2 = _make_dummy_orch()
+    d_proc = _FakeProc(
+        [
+            '{"event":"listening","port":12345}\n',
+            '{"event":"ready"}\n',
+            json.dumps(res_ok_b) + "\n",
+        ],
+        wait_for_stop=True,
+        ready_first=False,
+    )
+    # Real prefill worker closes TCP socket on stop, delivering EOF to decode worker.
+    p_proc = _FakeProc(
+        [
+            '{"event":"ready"}\n',
+            '{"event":"abort","reason":"thermal_abort_temp_ge_90.0C:90.0C"}\n',
+            json.dumps(res_abort_a) + "\n",
+        ],
+        on_write=lambda s: d_proc.terminate() if "stop" in s else None,
+    )
+    seq2 = iter([d_proc, p_proc])
+    monkeypatch.setattr(orch2, "_popen_ssh", lambda _n, _args: next(seq2))
+    out2 = orch2.run_sustained_arm(
+        "pipelined_disagg_k8v4", duration_s=900, seq_len=2048, gen_len=128, concurrency=4
+    )
+    assert p_proc.stopped_by_cmd is True
+    assert out2["emergency_abort"] is True
+    assert out2["abort_reason"] == "thermal_abort_temp_ge_90.0C:90.0C"

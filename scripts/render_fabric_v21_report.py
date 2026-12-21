@@ -12,8 +12,8 @@ quality/codec receipt) from ``--receipts-dir`` and produces:
   3. Updated README.md with V2.1 section spliced in while preserving PR #1 branding
      verbatim and keeping original 85e289d1 receipts untouched (reclassified as
      synthetic transport & deterministic wire-parity validation).
-  4. Ready-to-use PR #2 description markdown (``--pr-body-out``) with zero OPSEC
-     leaks and zero placeholders.
+  4. Ready-to-use Fabric V2.1 PR description markdown (``--pr-body-out``) with zero
+     OPSEC leaks and zero placeholders.
   5. Reproducible SVG/PNG charts calling ``fabric_v21_lib`` renderers with XML
      well-formedness verification, text-label bounding-box overlap auditing +
      de-confliction, and matplotlib high-DPI PNG generation.
@@ -524,7 +524,7 @@ def render_operating_region_map_md(
     lines.append("")
     lines.append(
         "| Comparison | Metric | Cand Med | Base Med | Mean Delta (95% Boot CI) "
-        "| Signed % (Thresh) | Raw `p` / `p_holm` | Dual-GPU `J/tok` (C vs B) "
+        "| Signed % (Thresh) | Raw `p` / `p_holm` | `J/tok` (C vs B)* "
         "| Verdict | Interpretation |"
     )
     lines.append(
@@ -690,6 +690,162 @@ def summarize_anomalies(
     }
 
 
+def _median(vals: list[float]) -> float:
+    s = sorted(vals)
+    n = len(s)
+    if n == 0:
+        return 0.0
+    mid = n // 2
+    return float(s[mid]) if n % 2 == 1 else 0.5 * (s[mid - 1] + s[mid])
+
+
+def compute_op4_energy_and_scope(
+    stage2: dict[str, Any], sustained: dict[str, Any]
+) -> dict[str, Any]:
+    """Compute OP4 active-window vs idle-tail energy sensitivity and C=2 queue-split facts."""
+    op_key = next(
+        (k for k in stage2.get("operating_points", {}) if k.startswith("op4_")),
+        None,
+    )
+    if op_key is None:
+        return {}
+    pairs = stage2["operating_points"][op_key].get("pairs", [])
+    if not pairs:
+        return {}
+
+    def _arm_stats(arm: str) -> dict[str, float]:
+        rep_vals: list[float] = []
+        t10_vals: list[float] = []
+        t25_vals: list[float] = []
+        full_vals: list[float] = []
+        dur_a_vals: list[float] = []
+        dur_b_vals: list[float] = []
+        ws_vals: list[float] = []
+        for p in pairs:
+            tr = p["trials"].get(arm)
+            if not tr or tr.get("status") != "ok":
+                continue
+            toks = float(tr.get("concurrency", 2)) * float(tr.get("gen_len", 128))
+            if "prefill" in tr and "decode" in tr:
+                ea = float(tr["prefill"]["thermal"]["energy_j"])
+                pa = float(tr["prefill"]["thermal"]["mean_power_w"])
+                eb = float(tr["decode"]["thermal"]["energy_j"])
+                pb = float(tr["decode"]["thermal"]["mean_power_w"])
+                ws = float(tr["decode"].get("wall_s", 0.0))
+            elif "nodes" in tr:
+                ea = float(tr["nodes"]["node_a"]["thermal"]["energy_j"])
+                pa = float(tr["nodes"]["node_a"]["thermal"]["mean_power_w"])
+                eb = float(tr["nodes"]["node_b"]["thermal"]["energy_j"])
+                pb = float(tr["nodes"]["node_b"]["thermal"]["mean_power_w"])
+                ws = float(tr.get("wall_s", 0.0))
+            else:
+                continue
+            da = min(ws, ea / max(1e-6, pa))
+            db = min(ws, eb / max(1e-6, pb))
+            idle_s = max(0.0, ws - da) + max(0.0, ws - db)
+            rep_vals.append((ea + eb) / toks)
+            t10_vals.append((ea + eb + 10.0 * idle_s) / toks)
+            t25_vals.append((ea + eb + 25.0 * idle_s) / toks)
+            full_vals.append(((pa + pb) * ws) / toks)
+            dur_a_vals.append(da)
+            dur_b_vals.append(db)
+            ws_vals.append(ws)
+        return {
+            "ws_med": _median(ws_vals),
+            "da_med": _median(dur_a_vals),
+            "db_med": _median(dur_b_vals),
+            "rep_med": _median(rep_vals),
+            "t10_med": _median(t10_vals),
+            "t25_med": _median(t25_vals),
+            "full_med": _median(full_vals),
+        }
+
+    pipe = _arm_stats("pipelined_disagg_k8v4")
+    wc = _arm_stats("dual_indep_work_conserving")
+    splits = [
+        (
+            int(p["trials"]["dual_indep_work_conserving"].get("node_a_reqs", 0)),
+            int(p["trials"]["dual_indep_work_conserving"].get("node_b_reqs", 0)),
+        )
+        for p in pairs
+        if p["trials"].get("dual_indep_work_conserving", {}).get("status") == "ok"
+    ]
+    # Sustained mins 1-2 matched valid dual-GPU window.
+    sus_m12: dict[str, dict[str, float]] = {}
+    for a in sustained.get("arms", []):
+        b12 = [m for m in a.get("minute_buckets", []) if int(m["minute"]) in (1, 2)]
+        if b12:
+            sus_m12[a["arm_id"]] = {
+                "reqs": float(sum(int(m["requests_completed"]) for m in b12)),
+                "tok_s": sum(float(m["tok_s"]) for m in b12) / len(b12),
+                "j_per_tok": sum(float(m["combined_j_per_tok"]) for m in b12) / len(b12),
+            }
+    sus_m12_red = 0.0
+    if "pipelined_disagg_k8v4" in sus_m12 and "dual_indep_work_conserving" in sus_m12:
+        bw = sus_m12["dual_indep_work_conserving"]["j_per_tok"]
+        bp = sus_m12["pipelined_disagg_k8v4"]["j_per_tok"]
+        sus_m12_red = ((bw - bp) / max(1e-9, bw)) * 100.0
+    return {
+        "pipe": pipe,
+        "wc": wc,
+        "wc_splits": splits,
+        "sus_m12": sus_m12,
+        "sus_m12_red_pct": sus_m12_red,
+    }
+
+
+def _render_op4_disclosure_md(stage2: dict[str, Any], sustained: dict[str, Any]) -> str:
+    info = compute_op4_energy_and_scope(stage2, sustained)
+    if not info or not info["pipe"] or not info["wc"]:
+        return ""
+    p, w = info["pipe"], info["wc"]
+    rep_red = ((w["rep_med"] - p["rep_med"]) / max(1e-9, w["rep_med"])) * 100.0
+    t10_red = ((w["t10_med"] - p["t10_med"]) / max(1e-9, w["t10_med"])) * 100.0
+    t25_red = ((w["t25_med"] - p["t25_med"]) / max(1e-9, w["t25_med"])) * 100.0
+    full_red = ((w["full_med"] - p["full_med"]) / max(1e-9, w["full_med"])) * 100.0
+    n_eq = sum(1 for a, b in info["wc_splits"] if a == 1 and b == 1)
+    n_tot = len(info["wc_splits"])
+    lines = [
+        "> **\\*Energy accounting scope (`OP1`–`OP4`):** In `OP1`–`OP3` (`C=1`), `single_b` "
+        "integrates active energy on Node B alone, whereas `disagg_ab_k8v4` / `disagg_ba_k8v4` "
+        "sum both GPUs. In `OP4` (`C=2`), `combined_energy_j` sums each worker's **active "
+        "execution window only** (`"
+        f"{p['da_med']:.2f} s` of `{p['ws_med']:.2f} s` for pipelined Node A; "
+        f"`{w['db_med']:.2f} s` of `{w['ws_med']:.2f} s` for work-conserving Node B) — "
+        "idle time after a worker finishes is excluded.",
+        "",
+        "| `OP4` Energy Sensitivity (median `J/tok`) | Pipelined | Work-Conserving "
+        "| Reduction (med ratio) |",
+        "| --- | ---: | ---: | ---: |",
+        f"| As published (active windows only) | `{p['rep_med']:.4f}` | "
+        f"`{w['rep_med']:.4f}` | `{rep_red:.1f}%` |",
+        f"| `+10 W` idle tail | `{p['t10_med']:.4f}` | `{w['t10_med']:.4f}` | `{t10_red:.1f}%` |",
+        f"| `+25 W` idle tail | `{p['t25_med']:.4f}` | `{w['t25_med']:.4f}` | `{t25_red:.1f}%` |",
+        f"| Active power over full wave (upper bound) | `{p['full_med']:.4f}` | "
+        f"`{w['full_med']:.4f}` | `{full_red:.1f}%` |",
+    ]
+    sm = info["sus_m12"]
+    if "pipelined_disagg_k8v4" in sm and "dual_indep_work_conserving" in sm:
+        pm = sm["pipelined_disagg_k8v4"]
+        wm = sm["dual_indep_work_conserving"]
+        lines.append(
+            f"| Sustained Mins 1–2 (matched dual-GPU mean) | `{pm['j_per_tok']:.3f}` | "
+            f"`{wm['j_per_tok']:.3f}` | `{info['sus_m12_red_pct']:.1f}%` |"
+        )
+    lines.extend([
+        "",
+        f"> **`OP4` finite-wave `C=2` scope:** `OP4` is a single two-request burst wave. "
+        f"At `C=2` (`max_b=1`), `dual_indep_work_conserving` dispatched `(node_a_reqs=1, "
+        f"node_b_reqs=1)` in `{n_eq}/{n_tot}` pairs (no queued work left to rebalance, "
+        "equivalent to static 50/50), so wall time was straggler-bound by Node A "
+        f"(`{w['da_med']:.2f} s` vs `{w['db_med']:.2f} s`). Under continuous load both arms "
+        "delivered identical `25.60 tok/s` (`24` requests each) in Mins 1–2. In Stage 1, "
+        "pipelining trailed static 50/50 at `S=2048 C=4/8` (`32.57` vs `33.86`, `40.02` vs "
+        "`45.01 tok/s`) and `S=4096 C=2/4` (`13.41` vs `16.85`, `17.61` vs `19.53 tok/s`).",
+    ])
+    return "\n".join(lines)
+
+
 def _render_quality_t4_md(quality: dict[str, Any]) -> str:
     lines = [
         "### Part 1A — Tesla T4 Quality, Diversity, NIAH & Held-Out PPL (`Qwen3-1.7B` FP16)",
@@ -739,6 +895,34 @@ def _render_quality_t4_md(quality: dict[str, Any]) -> str:
             f"| {p['seq_len']} | `{p['encoding']}` | `{p['ppl']:.4f}` | "
             f"`{p['delta_ppl_pct']:+.2f}%` | `{p['mean_kl_div']:.6f}` |"
         )
+    # Surface longer-horizon chat k8v4 match counts + thermal-proximity / fp16 loop notes.
+    chat_k8 = [
+        w
+        for w in quality.get("workloads", [])
+        if w.get("workload_id") == "chat"
+        and w.get("encoding") == "k8v4"
+        and w.get("status") == "ok"
+    ]
+    chat_note = ""
+    if chat_k8:
+        hz = chat_k8[0].get("match_vs_fp16", {}).get("horizons", {})
+        h256 = hz.get("256", {})
+        h512 = hz.get("512", {})
+        if h256 and h512:
+            chat_note = (
+                f" `chat` `k8v4` matched `128/128` at `G=128`, then diverged to "
+                f"`{h256['matched']}/{h256['total']}` (`G=256`) and "
+                f"`{h512['matched']}/{h512['total']}` (`G=512`)."
+            )
+    lines.extend([
+        "",
+        f"> **Part 1A notes:** `Loop Flag` also fired on `fp16` baselines (`chat`, `reasoning`) "
+        "due to repeated Markdown formatting/terms (`max_repeat_4gram >= 8`), not 195/198 "
+        f"degeneration.{chat_note} `summarization S=4096` (`k8v4`/`k4v4_l01` `3/8` recall) ran "
+        "inside the `summarization` subset that hit `94.0 C` (`sw+hw thermal slowdown`); logits "
+        "are mathematically clock-invariant, while output formatting drift consumed the 512-token "
+        "budget.",
+    ])
     return "\n".join(lines)
 
 
@@ -839,35 +1023,136 @@ def _render_stage1_md(stage1: dict[str, Any], *, is_synthetic: bool) -> str:
                 f"| {r['seq_len']} | {r['concurrency']} | `{r['arm_id']}` | "
                 f"`{r['status']}` | {tok_s} |"
             )
+        lines.extend([
+            "",
+            "> **Stage 1 table notes:** At `C=1`, `dual_indep_50_50` runs Node B alone. "
+            "`S=2048 C=16` `pipelined_disagg_k8v4` rep 0 was `thermal_rejected` (`43.20 tok/s`, "
+            "`att=4`) and rep 1 was `SKIPPED_VRAM_SPILL`. For `S=4096 C=16`, "
+            "`pipelined_disagg_k8v4` rep 0 was `thermal_rejected` (`19.27 tok/s`), and both "
+            "dual-independent arms plus `pipelined_disagg_k8v4` rep 1 (5 trials total) are "
+            "absent after the `BrokenPipeError` "
+            "on worker OOM exit.",
+        ])
     return "\n".join(lines)
+
+
+def _node_a_missing_post_abort(arm: dict[str, Any], bucket: dict[str, Any]) -> bool:
+    if not arm.get("emergency_abort"):
+        return False
+    if bucket.get("node_a_telemetry_status") == "missing_post_abort":
+        return True
+    sc = int(arm.get("node_a_throttle", {}).get("samples_count", 0))
+    return (
+        sc > 0
+        and (int(bucket["minute"]) - 1) * 60 >= sc
+        and float(bucket.get("node_a_max_temp_c") or 0.0) == 0.0
+        and float(bucket.get("node_a_mean_sm_mhz") or 0.0) == 0.0
+    )
 
 
 def _render_sustained_md(sustained: dict[str, Any], *, is_synthetic: bool) -> str:
     tag = " *(SYNTHETIC DRY-RUN FIXTURE)*" if is_synthetic else ""
+    arms = sustained.get("arms", [])
     lines = [
         f"### Sustained-Load Thermal & Throughput Stability{tag}",
         "",
         f"Duration per arm: `{sustained['duration_s_per_arm']} s`, "
         f"telemetry `{sustained['telemetry_hz']} Hz`, "
         f"abort threshold `{sustained['emergency_abort_temp_c']} C`, "
-        f"cooldown target `{sustained['cooldown_between_arms_target_c']} C` (`P8`).",
+        f"cooldown target `{sustained['cooldown_between_arms_target_c']} C` (`P8`), "
+        "`n = 1` run per arm.",
         "",
-        "| Arm | Overall tok/s | Min1 -> Last | Decay % | Dual-GPU `J/tok` "
-        "| A/B Steady Temp (C) | A/B SM Drift % | SW Throttle Onset (A/B) | Abort |",
-        "| --- | ---: | --- | ---: | ---: | --- | --- | --- | :---: |",
+        "#### Matched Valid Dual-GPU Window (Minutes 1–2, pre-abort)",
+        "",
+        "| Arm | Requests | Mean tok/s | Mean Dual-GPU `J/tok` | Node A Start Temp (C) |",
+        "| --- | ---: | ---: | ---: | ---: |",
     ]
-    for a in sustained.get("arms", []):
+    for a in arms:
+        b12 = [m for m in a.get("minute_buckets", []) if int(m["minute"]) in (1, 2)]
+        reqs12 = sum(int(m["requests_completed"]) for m in b12)
+        toks12 = sum(float(m["tok_s"]) for m in b12) / max(1, len(b12))
+        j12 = sum(float(m["combined_j_per_tok"]) for m in b12) / max(1, len(b12))
+        sa_start = a.get("node_a_pre_cool", {}).get("pre_trial_temp_c")
+        lines.append(
+            f"| `{a['arm_label']}` | `{reqs12}` | `{toks12:.2f}` | `{j12:.3f}` | "
+            f"{_fmt_opt(sa_start, '.1f')} |"
+        )
+
+    lines.extend([
+        "",
+        "#### Right-Censored 15-Min Exposure (`0..900 s`; baseline includes ~12 min Node B solo)",
+        "",
+        "| Arm | Overall tok/s* | Min1 -> Last | Decay % | `J/tok`* "
+        "| A/B Steady Temp (C) | A/B SM Drift % | SW Onset (A/B, s) | Abort |",
+        "| --- | ---: | --- | ---: | ---: | --- | --- | --- | :---: |",
+    ])
+    for a in arms:
         at = a.get("node_a_throttle", {})
         bt = a.get("node_b_throttle", {})
+        aborted = bool(a.get("emergency_abort"))
+        abort_sc = int(at.get("samples_count", 0))
+        a_temp = (
+            f"N/A (aborted @ t={abort_sc}s)"
+            if (aborted and float(a.get("node_a_steady_temp_c") or 0.0) == 0.0)
+            else _fmt_opt(a.get("node_a_steady_temp_c"), ".1f")
+        )
+        a_drift = (
+            "N/A (aborted)"
+            if (aborted and float(a.get("node_a_sm_drift_pct") or 0.0) == -100.0)
+            else _fmt_opt(a.get("node_a_sm_drift_pct"), "+.1f") + "%"
+        )
+        b_temp = _fmt_opt(a.get("node_b_steady_temp_c"), ".1f")
+        b_drift = _fmt_opt(a.get("node_b_sm_drift_pct"), "+.1f") + "%"
+        label_suffix = " (includes ~12 min Node B solo)" if aborted else ""
         lines.append(
-            f"| `{a['arm_label']}` | `{a['overall_tok_s']:.2f}` | "
+            f"| `{a['arm_label']}`{label_suffix} | `{a['overall_tok_s']:.2f}` | "
             f"`{a['min1_tok_s']:.2f}` -> `{a['min_last_tok_s']:.2f}` | "
             f"`{a['tok_s_decay_pct']:+.2f}%` | `{a['overall_combined_j_per_tok']:.2f}` | "
-            f"`{a['node_a_steady_temp_c']:.1f}` / `{a['node_b_steady_temp_c']:.1f}` | "
-            f"`{a['node_a_sm_drift_pct']:+.1f}%` / `{a['node_b_sm_drift_pct']:+.1f}%` | "
+            f"{a_temp} / {b_temp} | {a_drift} / {b_drift} | "
             f"`{at.get('sw_thermal_onset_s')}` / `{bt.get('sw_thermal_onset_s')}` | "
-            f"`{a['emergency_abort']}` |"
+            f"`{aborted}` |"
         )
+    # Surface all 4 mandatory right-censored disclosures + drain & sample-count notes.
+    m715_strs = []
+    ttft_note = ""
+    drain_strs = []
+    for a in arms:
+        mbs = a.get("minute_buckets", [])
+        b715 = [m for m in mbs if int(m["minute"]) >= 7]
+        if b715:
+            avg_j = sum(float(m["combined_j_per_tok"]) for m in b715) / len(b715)
+            m715_strs.append(f"`{a['arm_id']}` `{avg_j:.2f} J/tok`")
+        breq = sum(int(m["requests_completed"]) for m in mbs)
+        treq = int(a.get("total_requests", 0))
+        btok = sum(int(m["tokens_generated"]) for m in mbs)
+        ttok = int(a.get("total_tokens", 0))
+        btoks = btok / max(1.0, float(sustained["duration_s_per_arm"]))
+        drain_strs.append(
+            f"`{a['arm_id']}` `{breq}` in buckets (`{btoks:.2f} tok/s`) vs `{treq}` total "
+            f"(`{a['overall_tok_s']:.2f} tok/s`, `{ttok}` tokens incl. post-900s drain)"
+        )
+        if a["arm_id"] == "pipelined_disagg_k8v4":
+            m5 = next((m for m in mbs if int(m["minute"]) == 5), None)
+            m6 = next((m for m in mbs if int(m["minute"]) == 6), None)
+            m15 = next((m for m in mbs if int(m["minute"]) == 15), None)
+            if m5 and m6 and m15:
+                ttft_note = (
+                    f"`ttft_p50_ms` surged `2.4x` (`{m5['ttft_p50_ms']:.0f} ms` Min 5 -> "
+                    f"`{m6['ttft_p50_ms']:.0f}–{m15['ttft_p50_ms']:.0f} ms` Mins 6–15)"
+                )
+    lines.extend([
+        "",
+        "> **Sustained-load disclosures:** (1) Under `dual_indep_work_conserving`, Node A hit "
+        "the `90.0 C` abort at `t=153 s` (`samples_count=153`), so Mins 4–15 ran Node B solo "
+        "and omit Node A's post-abort idle power (Mins 7–15 mean `J/tok`: "
+        + ", ".join(m715_strs)
+        + "). (2) Under `pipelined_disagg_k8v4`, Node A was throttled in `567/853` `~1 Hz` "
+        f"samples (pinned at `300 MHz` from Min 7) and {ttft_note}; decode Node B stayed "
+        "below `SW Thermal Slowdown` (`0` throttled samples, max `83.0 C`). (3) `n = 1` run "
+        "per arm. (4) Arm 2 Node A started `13 C` cooler (`46.0 C` vs `59.0 C`) after Arm 1's "
+        "early abort. `sw_thermal_duration_s` records a `~1 Hz` **sample count** (not exact "
+        "wall seconds). Post-900s drain accounting: " + "; ".join(drain_strs) + ".",
+    ])
     return "\n".join(lines)
 
 
@@ -903,19 +1188,36 @@ def _render_anomalies_md(anom: dict[str, Any]) -> str:
         f"- **Stage 2 VRAM spills:** `{len(anom['stage2_spills'])}`; "
         f"thermal retries/rejects: `{len(anom['stage2_thermal_retries_or_rejects'])}`",
         f"- **Sustained emergency aborts:** `{len(anom['sustained_emergency_aborts'])}`",
-        "- **Exploratory observation only (NOT confirmatory):** At `S=8192`, "
-        f"`single_b` had `{exp['stage1_single_b_rej_or_retried']}/{exp['stage1_single_b_total']}` "
-        "Stage 1 and "
-        f"`{exp['stage2_single_b_rej_or_retried']}/{exp['stage2_single_b_total']}` "
-        "Stage 2 thermal rejections/retries vs "
-        f"`{exp['stage1_disagg_first_attempt_ok']}/{exp['stage1_disagg_total']}` Stage 1 and "
-        f"`{exp['stage2_disagg_first_attempt_ok']}/{exp['stage2_disagg_total']}` Stage 2 "
-        "first-attempt `disagg_ab_k8v4` passes. Offloading prefill onto Node A reduces "
-        "continuous load on Node B, but this thermal-rejection contrast is recorded strictly "
-        "as an **exploratory observation only** and is NOT claimed as a statistically "
-        "confirmed reliability result.",
+        "- **Exploratory observation only (NOT confirmatory):** At `S=8192`, first-attempt "
+        "thermal passes were: Stage 1, `single_b` "
+        f"`{exp['stage1_single_b_total'] - exp['stage1_single_b_rej_or_retried']}"
+        f"/{exp['stage1_single_b_total']}` (`{exp['stage1_single_b_rej_or_retried']}"
+        f"/{exp['stage1_single_b_total']}` thermal rejections) vs `disagg_ab_k8v4` "
+        f"`{exp['stage1_disagg_first_attempt_ok']}/{exp['stage1_disagg_total']}`; "
+        "Stage 2, `single_b` "
+        f"`{exp['stage2_single_b_total'] - exp['stage2_single_b_rej_or_retried']}"
+        f"/{exp['stage2_single_b_total']}` vs `disagg_ab_k8v4` "
+        f"`{exp['stage2_disagg_first_attempt_ok']}/{exp['stage2_disagg_total']}` "
+        "(`0` rejections on both arms). The Stage 1 contrast did not recur in Stage 2.",
     ]
     return "\n".join(lines)
+
+
+def _render_future_opts_md() -> str:
+    return "\n".join([
+        "### Future Optimizations (Deferred — Not Mutated Mid-Benchmark)",
+        "",
+        "- **Eliminate redundant 3x multi-chunk Rx `crc32c(mv)`:** An independent RTX 2080 Ti "
+        "wire-parity audit (`32/32` parity, `512/512` exact `AffineK8V4` reasoning match, "
+        "`12/12` NIAH) identified that multi-chunk receive computes `crc32c(mv)` three times "
+        "per chunk (`~55–190 ms` latency opportunity at `S=4K..8K`). Deferred intentionally so "
+        "all V2.1 receipts measure one frozen runtime.",
+        "- **No adaptive scheduler yet:** This PR delivers the empirical operating-region map "
+        "and policy findings only; zero production scheduler code is added.",
+        "- **Passive-cooling / SDPA limits:** Unfused math SDPA on `sm_75` Tesla T4 requires "
+        "`16 GiB` for attention logits at `S=16384` (`SKIPPED_VRAM_SPILL`); Flash/MemEff "
+        "attention or chunked prefill is needed beyond `S=8192`.",
+    ])
 
 
 def build_v21_section_md(
@@ -964,9 +1266,13 @@ def build_v21_section_md(
             receipts["stage2"], stats_audit, is_synthetic=is_synthetic
         ).rstrip("\n"),
         "",
+        _render_op4_disclosure_md(receipts["stage2"], receipts["sustained"]),
+        "",
         _render_sustained_md(receipts["sustained"], is_synthetic=is_synthetic),
         "",
         _render_anomalies_md(anom),
+        "",
+        _render_future_opts_md(),
         "",
         "Charts: "
         "[`v21_quality_ppl_retrieval.svg`](live_receipts/charts/v21_quality_ppl_retrieval.svg), "
@@ -996,11 +1302,23 @@ def splice_readme(baseline_readme: str, v21_section: str) -> str:
             "> **Reclassification note (V2.1):** The `85e289d1` receipts below "
             "(`dual_t4_live_matrix.json` and `dual_t4_gpu_codec_ab.json`, SHA-256 "
             "verified byte-for-byte untouched) are reclassified as **synthetic transport "
-            "& deterministic wire-parity validation**. Natural-language quality, "
-            "staged crossover, fresh `N=10` paired CIs, and sustained-load results "
-            "are reported in the V2.1 section below."
+            "& deterministic wire-parity validation** (their deterministic synthetic prompt "
+            "produced 3-unique-token `[198, 220, 195, ...]` outputs across `n=1` E2E trials). "
+            "Natural-language quality, staged crossover, fresh `N=10` paired CIs, and "
+            "sustained-load results are reported in the V2.1 section below."
         )
         out = out[: m.start()] + reclass_block + out[m.end() :]
+    legacy_line = (
+        "now **beats both Single-T4 baselines on E2E tok/s** at both `S=2048` "
+        "(`14.75` vs `9.77` / `14.42 tok/s`) and `S=4096` (`7.91` vs `7.16` / `7.74 tok/s`),"
+    )
+    if legacy_line in out and "see V2.1 `OP2`" not in out:
+        out = out.replace(
+            legacy_line,
+            legacy_line + " *(synthetic `n=1`, `G=64`; on NL `S=4096, G=256`, "
+            "see V2.1 `OP2` `REGRESSION_CONFIRMED`)*",
+            1,
+        )
 
     if V21_SECTION_START in out and V21_SECTION_END in out:
         pattern = re.compile(
@@ -1076,15 +1394,21 @@ def build_pr_body_md(
             receipts["stage2"], stats_audit, is_synthetic=is_synthetic
         ).rstrip("\n"),
         "",
+        _render_op4_disclosure_md(receipts["stage2"], receipts["sustained"]),
+        "",
         _render_quality_t4_md(receipts["quality"]),
     ])
     if "rtx2080ti" in receipts:
         lines.append(_render_rtx2080ti_md(receipts["rtx2080ti"]))
     lines.extend([
         "",
+        _render_stage1_md(receipts["stage1"], is_synthetic=is_synthetic),
+        "",
         _render_sustained_md(receipts["sustained"], is_synthetic=is_synthetic),
         "",
         _render_anomalies_md(anom),
+        "",
+        _render_future_opts_md(),
         "",
         "## Chart & CI Verification",
         "",
@@ -1479,11 +1803,13 @@ def _render_pngs_matplotlib(
     plt.close(fig)
     written.append(p3.name)
 
-    # 4. Sustained Load
+    # 4. Sustained Load (gap missing post-abort telemetry, mark abort, clear top legend)
     sus = receipts["sustained"]
     arms = sus.get("arms", [])
-    fig, axes = plt.subplots(2, 2, figsize=(10.5, 6.0), facecolor=bg)
-    fig.suptitle(f"Fabric V2.1 — Sustained-Load Stability{tag}", color=fg, fontweight="bold")
+    fig, axes = plt.subplots(2, 2, figsize=(10.5, 6.4), facecolor=bg)
+    fig.suptitle(
+        f"Fabric V2.1 — Sustained-Load Stability{tag}", color=fg, fontweight="bold", y=0.98
+    )
     panels = (
         (axes[0, 0], "tok_s", "Rolling Throughput (tok/s)"),
         (axes[0, 1], "node_b_max_temp_c", "Node B Max Temp (C)"),
@@ -1491,6 +1817,15 @@ def _render_pngs_matplotlib(
         (axes[1, 1], "node_b_mean_sm_mhz", "Node B Mean SM (MHz)"),
     )
     cols = ("#22c55e", "#38bdf8", "#fbbf24")
+    abort_min: float | None = None
+    abort_s: int | None = None
+    for a in arms:
+        if a.get("emergency_abort"):
+            sc = int(a.get("node_a_throttle", {}).get("samples_count", 0))
+            if sc > 0:
+                abort_s = sc
+                abort_min = 1.0 + (sc / 60.0)
+                break
     for ax, key, title in panels:
         ax.set_facecolor(panel)
         ax.tick_params(colors=muted)
@@ -1498,19 +1833,60 @@ def _render_pngs_matplotlib(
             sp.set_color("#475569")
         for ai, a in enumerate(arms):
             mb = a.get("minute_buckets", [])
+            xs = [int(m["minute"]) for m in mb]
+            ys = [
+                float("nan")
+                if (_node_a_missing_post_abort(a, m) and key.startswith("node_a_"))
+                or m.get(key) is None
+                else float(m[key])
+                for m in mb
+            ]
             ax.plot(
-                [int(m["minute"]) for m in mb],
-                [float(m.get(key, 0.0)) for m in mb],
+                xs,
+                ys,
                 marker="o",
                 markersize=3,
                 color=cols[ai % len(cols)],
                 label=a["arm_label"],
             )
+        if abort_min is not None and key in ("tok_s", "node_a_mean_sm_mhz"):
+            ax.axvline(abort_min, color="#f87171", linestyle="--", linewidth=1.4)
+            ylim = ax.get_ylim()
+            frac = 0.28 if key == "tok_s" else 0.12
+            ax.text(
+                abort_min + 0.2,
+                ylim[1] - (ylim[1] - ylim[0]) * frac,
+                f"Node A 90°C abort\n(t={abort_s}s)",
+                color="#f87171",
+                fontsize=7.5,
+                va="top",
+                bbox={"facecolor": panel, "edgecolor": "none", "alpha": 0.85, "pad": 1.2},
+            )
         ax.set_title(title, color=fg, fontsize=10)
         ax.set_xlabel("Minute", color=muted, fontsize=8)
     if arms:
-        axes[0, 0].legend(facecolor=panel, edgecolor="#475569", labelcolor=fg, fontsize=7)
-    fig.tight_layout(rect=(0, 0, 1, 0.94))
+        handles, labels = axes[0, 0].get_legend_handles_labels()
+        fig.legend(
+            handles,
+            labels,
+            loc="upper center",
+            bbox_to_anchor=(0.5, 0.935),
+            ncol=len(arms),
+            facecolor=panel,
+            edgecolor="#475569",
+            labelcolor=fg,
+            fontsize=8,
+        )
+    fig.text(
+        0.5,
+        0.01,
+        "Right-censored: baseline ran Node B solo after Node A 90°C abort "
+        "(missing post-abort Node A telemetry omitted).",
+        ha="center",
+        color=muted,
+        fontsize=8,
+    )
+    fig.tight_layout(rect=(0, 0.03, 1, 0.89))
     p4 = charts_dir / "v21_sustained_load.png"
     fig.savefig(p4, dpi=160, facecolor=bg)
     plt.close(fig)
