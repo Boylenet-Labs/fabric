@@ -1,0 +1,2201 @@
+{
+  "schema": "fabric.v21.quality_ppl.v1",
+  "status": "ok",
+  "model_profile": "qwen3-1.7b",
+  "dtype": "fp16",
+  "chat_template_enable_thinking": false,
+  "codec_backend": "triton",
+  "max_frame_bytes": 268435456,
+  "max_decoded_bytes": 2147483648,
+  "wall_s": 878.21,
+  "thermal_per_subset": [
+    {
+      "subset": "chat",
+      "thermal": {
+        "pre_trial_temp_c": 68.0,
+        "pre_trial_pstate": "P8",
+        "pre_trial_sm_mhz": 300.0,
+        "cool_wait_s": 61.34,
+        "cool_polls": 57,
+        "pure": true,
+        "reject_reason": null,
+        "max_temp_c": 81.0,
+        "mean_temp_c": 76.667,
+        "mean_sm_mhz": 946.21,
+        "sw_thermal_slowdown": false,
+        "hw_thermal_slowdown": false,
+        "hw_power_brake_slowdown": false,
+        "throttle_mask_or": 0,
+        "mean_power_w": 43.465,
+        "energy_j": 4610.403586,
+        "joules_per_token": 0.0,
+        "samples_count": 99
+      }
+    },
+    {
+      "subset": "coding",
+      "thermal": {
+        "pre_trial_temp_c": 68.0,
+        "pre_trial_pstate": "P8",
+        "pre_trial_sm_mhz": 300.0,
+        "cool_wait_s": 62.418,
+        "cool_polls": 58,
+        "pure": true,
+        "reject_reason": null,
+        "max_temp_c": 80.0,
+        "mean_temp_c": 75.721,
+        "mean_sm_mhz": 783.17,
+        "sw_thermal_slowdown": false,
+        "hw_thermal_slowdown": false,
+        "hw_power_brake_slowdown": false,
+        "throttle_mask_or": 0,
+        "mean_power_w": 41.672,
+        "energy_j": 4646.686182,
+        "joules_per_token": 0.0,
+        "samples_count": 104
+      }
+    },
+    {
+      "subset": "reasoning",
+      "thermal": {
+        "pre_trial_temp_c": 68.0,
+        "pre_trial_pstate": "P8",
+        "pre_trial_sm_mhz": 300.0,
+        "cool_wait_s": 63.418,
+        "cool_polls": 59,
+        "pure": true,
+        "reject_reason": null,
+        "max_temp_c": 79.0,
+        "mean_temp_c": 75.127,
+        "mean_sm_mhz": 908.16,
+        "sw_thermal_slowdown": false,
+        "hw_thermal_slowdown": false,
+        "hw_power_brake_slowdown": false,
+        "throttle_mask_or": 0,
+        "mean_power_w": 42.362,
+        "energy_j": 3575.006863,
+        "joules_per_token": 0.0,
+        "samples_count": 79
+      }
+    },
+    {
+      "subset": "summarization",
+      "thermal": {
+        "pre_trial_temp_c": 68.0,
+        "pre_trial_pstate": "P8",
+        "pre_trial_sm_mhz": 300.0,
+        "cool_wait_s": 50.336,
+        "cool_polls": 47,
+        "pure": false,
+        "reject_reason": "sw_thermal_slowdown_0x20;hw_thermal_slowdown_0x40",
+        "max_temp_c": 94.0,
+        "mean_temp_c": 88.263,
+        "mean_sm_mhz": 423.39,
+        "sw_thermal_slowdown": true,
+        "hw_thermal_slowdown": true,
+        "hw_power_brake_slowdown": false,
+        "throttle_mask_or": 108,
+        "mean_power_w": 52.202,
+        "energy_j": 24360.911484,
+        "joules_per_token": 0.0,
+        "samples_count": 438
+      }
+    },
+    {
+      "subset": "retrieval_short",
+      "thermal": {
+        "pre_trial_temp_c": 68.0,
+        "pre_trial_pstate": "P8",
+        "pre_trial_sm_mhz": 300.0,
+        "cool_wait_s": 106.048,
+        "cool_polls": 99,
+        "pure": true,
+        "reject_reason": null,
+        "max_temp_c": 81.0,
+        "mean_temp_c": 76.071,
+        "mean_sm_mhz": 1150.0,
+        "sw_thermal_slowdown": false,
+        "hw_thermal_slowdown": false,
+        "hw_power_brake_slowdown": false,
+        "throttle_mask_or": 4,
+        "mean_power_w": 53.548,
+        "energy_j": 2337.024709,
+        "joules_per_token": 0.0,
+        "samples_count": 42
+      }
+    },
+    {
+      "subset": "retrieval_long",
+      "thermal": {
+        "pre_trial_temp_c": 68.0,
+        "pre_trial_pstate": "P8",
+        "pre_trial_sm_mhz": 300.0,
+        "cool_wait_s": 55.808,
+        "cool_polls": 52,
+        "pure": true,
+        "reject_reason": null,
+        "max_temp_c": 80.0,
+        "mean_temp_c": 75.692,
+        "mean_sm_mhz": 753.85,
+        "sw_thermal_slowdown": false,
+        "hw_thermal_slowdown": false,
+        "hw_power_brake_slowdown": false,
+        "throttle_mask_or": 4,
+        "mean_power_w": 56.41,
+        "energy_j": 2269.040016,
+        "joules_per_token": 0.0,
+        "samples_count": 39
+      }
+    },
+    {
+      "subset": "ppl",
+      "thermal": {
+        "pre_trial_temp_c": 68.0,
+        "pre_trial_pstate": "P8",
+        "pre_trial_sm_mhz": 300.0,
+        "cool_wait_s": 50.335,
+        "cool_polls": 47,
+        "pure": true,
+        "reject_reason": null,
+        "max_temp_c": 78.0,
+        "mean_temp_c": 74.692,
+        "mean_sm_mhz": 626.54,
+        "sw_thermal_slowdown": false,
+        "hw_thermal_slowdown": false,
+        "hw_power_brake_slowdown": false,
+        "throttle_mask_or": 4,
+        "mean_power_w": 53.307,
+        "energy_j": 1395.406829,
+        "joules_per_token": 0.0,
+        "samples_count": 26
+      }
+    }
+  ],
+  "workloads": [
+    {
+      "workload_id": "chat",
+      "seq_len": 202,
+      "max_gen_tokens": 512,
+      "encoding": "fp16",
+      "status": "ok",
+      "peak_prefill_vram_mib": 3331.2,
+      "eos_index": null,
+      "tokens_generated_count": 512,
+      "content_tokens_count": 512,
+      "codec": {
+        "chunk_count": 1,
+        "dense_bytes": 23166976,
+        "wire_bytes": 23167168,
+        "compression_ratio": 1.0,
+        "magkv02_magic_ok": true,
+        "crc32c_hex": "f7761211",
+        "encode_ms": 8.6455,
+        "decode_ms": 2.8815,
+        "backend": "fp16"
+      },
+      "diversity": {
+        "length": 512,
+        "unique_tokens": 142,
+        "unique_token_ratio": 0.2773,
+        "distinct_2": 0.4912,
+        "max_repeat_ngram": 11,
+        "alternating_pair_ratio": 0.0392,
+        "has_195_198_loop": false,
+        "is_loop_degenerate": true
+      },
+      "match_vs_fp16": {
+        "first_divergence_index": null,
+        "horizons": {
+          "128": {
+            "matched": 128,
+            "total": 128,
+            "exact_match_rate": 1.0,
+            "exact": true
+          },
+          "256": {
+            "matched": 256,
+            "total": 256,
+            "exact_match_rate": 1.0,
+            "exact": true
+          },
+          "512": {
+            "matched": 512,
+            "total": 512,
+            "exact_match_rate": 1.0,
+            "exact": true
+          }
+        }
+      },
+      "text_preview": "### Production Sizing Walkthrough for 120,000 Events/sec at 400 Bytes per Event\n\n---\n\n## **1. System Requirements Overview**\n\n- **Write Rate**: 120,000 events/sec  \n- **Event Size**: 400 bytes per event  \n- **Data Volume**: 120,000 * 400 = 48,000,000 bytes/sec = 48 MB/sec  \n- **Data Volume per Second**: ~48 MB/sec  \n- "
+    },
+    {
+      "workload_id": "chat",
+      "seq_len": 202,
+      "max_gen_tokens": 512,
+      "encoding": "k8v4",
+      "status": "ok",
+      "peak_prefill_vram_mib": 3331.2,
+      "eos_index": null,
+      "tokens_generated_count": 512,
+      "content_tokens_count": 512,
+      "codec": {
+        "chunk_count": 1,
+        "dense_bytes": 23166976,
+        "wire_bytes": 10135744,
+        "compression_ratio": 2.2857,
+        "magkv02_magic_ok": true,
+        "crc32c_hex": "e9068849",
+        "encode_ms": 5.2083,
+        "decode_ms": 2.662,
+        "backend": "triton"
+      },
+      "diversity": {
+        "length": 512,
+        "unique_tokens": 138,
+        "unique_token_ratio": 0.2695,
+        "distinct_2": 0.4775,
+        "max_repeat_ngram": 12,
+        "alternating_pair_ratio": 0.0706,
+        "has_195_198_loop": false,
+        "is_loop_degenerate": true
+      },
+      "match_vs_fp16": {
+        "first_divergence_index": 170,
+        "horizons": {
+          "128": {
+            "matched": 128,
+            "total": 128,
+            "exact_match_rate": 1.0,
+            "exact": true
+          },
+          "256": {
+            "matched": 172,
+            "total": 256,
+            "exact_match_rate": 0.671875,
+            "exact": false
+          },
+          "512": {
+            "matched": 182,
+            "total": 512,
+            "exact_match_rate": 0.355469,
+            "exact": false
+          }
+        }
+      },
+      "text_preview": "### Production Sizing Walkthrough for 120,000 Events/sec at 400 Bytes per Event\n\n---\n\n## **1. System Requirements Overview**\n\n- **Write Rate**: 120,000 events/sec  \n- **Event Size**: 400 bytes per event  \n- **Data Volume**: 120,000 * 400 = 48,000,000 bytes/sec = 48 MB/sec  \n- **Data Volume per Second**: ~48 MB/sec  \n- "
+    },
+    {
+      "workload_id": "chat",
+      "seq_len": 202,
+      "max_gen_tokens": 512,
+      "encoding": "k4v4_l01",
+      "status": "ok",
+      "peak_prefill_vram_mib": 3331.2,
+      "eos_index": null,
+      "tokens_generated_count": 512,
+      "content_tokens_count": 512,
+      "codec": {
+        "chunk_count": 1,
+        "dense_bytes": 23166976,
+        "wire_bytes": 6677504,
+        "compression_ratio": 3.4694,
+        "magkv02_magic_ok": true,
+        "crc32c_hex": "2e44979b",
+        "encode_ms": 2.5025,
+        "decode_ms": 1.9968,
+        "backend": "triton"
+      },
+      "diversity": {
+        "length": 512,
+        "unique_tokens": 142,
+        "unique_token_ratio": 0.2773,
+        "distinct_2": 0.4971,
+        "max_repeat_ngram": 6,
+        "alternating_pair_ratio": 0.0353,
+        "has_195_198_loop": false,
+        "is_loop_degenerate": false
+      },
+      "match_vs_fp16": {
+        "first_divergence_index": 66,
+        "horizons": {
+          "128": {
+            "matched": 75,
+            "total": 128,
+            "exact_match_rate": 0.585938,
+            "exact": false
+          },
+          "256": {
+            "matched": 76,
+            "total": 256,
+            "exact_match_rate": 0.296875,
+            "exact": false
+          },
+          "512": {
+            "matched": 81,
+            "total": 512,
+            "exact_match_rate": 0.158203,
+            "exact": false
+          }
+        }
+      },
+      "text_preview": "### Production Sizing Walkthrough for 120,000 Events/sec at 400 Bytes per Event\n\n---\n\n## **1. System Requirements Overview**\n\n- **Write Rate**: 120,000 events/sec  \n- **Event Size**: 400 bytes per event  \n- **Total Data per Second**: 120,000 * 400 = 48,000,000 bytes/sec = 48 MB/sec  \n- **Data Volume**: 48 GB/sec (at 12"
+    },
+    {
+      "workload_id": "coding",
+      "seq_len": 115,
+      "max_gen_tokens": 512,
+      "encoding": "fp16",
+      "status": "ok",
+      "peak_prefill_vram_mib": 3311.9,
+      "eos_index": null,
+      "tokens_generated_count": 512,
+      "content_tokens_count": 512,
+      "codec": {
+        "chunk_count": 1,
+        "dense_bytes": 13189120,
+        "wire_bytes": 13189312,
+        "compression_ratio": 1.0,
+        "magkv02_magic_ok": true,
+        "crc32c_hex": "dbdeedf0",
+        "encode_ms": 4.0803,
+        "decode_ms": 1.7265,
+        "backend": "fp16"
+      },
+      "diversity": {
+        "length": 512,
+        "unique_tokens": 149,
+        "unique_token_ratio": 0.291,
+        "distinct_2": 0.4892,
+        "max_repeat_ngram": 7,
+        "alternating_pair_ratio": 0.002,
+        "has_195_198_loop": false,
+        "is_loop_degenerate": false
+      },
+      "match_vs_fp16": {
+        "first_divergence_index": null,
+        "horizons": {
+          "128": {
+            "matched": 128,
+            "total": 128,
+            "exact_match_rate": 1.0,
+            "exact": true
+          },
+          "256": {
+            "matched": 256,
+            "total": 256,
+            "exact_match_rate": 1.0,
+            "exact": true
+          },
+          "512": {
+            "matched": 512,
+            "total": 512,
+            "exact_match_rate": 1.0,
+            "exact": true
+          }
+        }
+      },
+      "text_preview": "# Thread-Safe Bounded Ring Buffer in Python\n\nBelow is a thread-safe bounded ring buffer implementation in Python with type annotations. It supports:\n\n- Non-blocking push/pop\n- Batch drain\n- Wraparound accounting\n- Explicit empty/full status\n- No data silently dropped\n\n---\n\n## 1. Invariant Proof\n\nWe'll use **Hoare's log"
+    },
+    {
+      "workload_id": "coding",
+      "seq_len": 115,
+      "max_gen_tokens": 512,
+      "encoding": "k8v4",
+      "status": "ok",
+      "peak_prefill_vram_mib": 3311.9,
+      "eos_index": null,
+      "tokens_generated_count": 512,
+      "content_tokens_count": 512,
+      "codec": {
+        "chunk_count": 1,
+        "dense_bytes": 13189120,
+        "wire_bytes": 5770432,
+        "compression_ratio": 2.2856,
+        "magkv02_magic_ok": true,
+        "crc32c_hex": "7ca05442",
+        "encode_ms": 2.1307,
+        "decode_ms": 1.4813,
+        "backend": "triton"
+      },
+      "diversity": {
+        "length": 512,
+        "unique_tokens": 149,
+        "unique_token_ratio": 0.291,
+        "distinct_2": 0.4892,
+        "max_repeat_ngram": 7,
+        "alternating_pair_ratio": 0.002,
+        "has_195_198_loop": false,
+        "is_loop_degenerate": false
+      },
+      "match_vs_fp16": {
+        "first_divergence_index": null,
+        "horizons": {
+          "128": {
+            "matched": 128,
+            "total": 128,
+            "exact_match_rate": 1.0,
+            "exact": true
+          },
+          "256": {
+            "matched": 256,
+            "total": 256,
+            "exact_match_rate": 1.0,
+            "exact": true
+          },
+          "512": {
+            "matched": 512,
+            "total": 512,
+            "exact_match_rate": 1.0,
+            "exact": true
+          }
+        }
+      },
+      "text_preview": "# Thread-Safe Bounded Ring Buffer in Python\n\nBelow is a thread-safe bounded ring buffer implementation in Python with type annotations. It supports:\n\n- Non-blocking push/pop\n- Batch drain\n- Wraparound accounting\n- Explicit empty/full status\n- No data silently dropped\n\n---\n\n## 1. Invariant Proof\n\nWe'll use **Hoare's log"
+    },
+    {
+      "workload_id": "coding",
+      "seq_len": 115,
+      "max_gen_tokens": 512,
+      "encoding": "k4v4_l01",
+      "status": "ok",
+      "peak_prefill_vram_mib": 3311.9,
+      "eos_index": null,
+      "tokens_generated_count": 512,
+      "content_tokens_count": 512,
+      "codec": {
+        "chunk_count": 1,
+        "dense_bytes": 13189120,
+        "wire_bytes": 3801664,
+        "compression_ratio": 3.4693,
+        "magkv02_magic_ok": true,
+        "crc32c_hex": "26438525",
+        "encode_ms": 1.9547,
+        "decode_ms": 1.4202,
+        "backend": "triton"
+      },
+      "diversity": {
+        "length": 512,
+        "unique_tokens": 103,
+        "unique_token_ratio": 0.2012,
+        "distinct_2": 0.3816,
+        "max_repeat_ngram": 13,
+        "alternating_pair_ratio": 0.002,
+        "has_195_198_loop": false,
+        "is_loop_degenerate": true
+      },
+      "match_vs_fp16": {
+        "first_divergence_index": 11,
+        "horizons": {
+          "128": {
+            "matched": 13,
+            "total": 128,
+            "exact_match_rate": 0.101562,
+            "exact": false
+          },
+          "256": {
+            "matched": 13,
+            "total": 256,
+            "exact_match_rate": 0.050781,
+            "exact": false
+          },
+          "512": {
+            "matched": 14,
+            "total": 512,
+            "exact_match_rate": 0.027344,
+            "exact": false
+          }
+        }
+      },
+      "text_preview": "# Thread-Safe Bounded Ring Buffer in Python\n\n## 1. Implementation\n\n```python\nfrom typing import List, Tuple, Optional\nfrom threading import Lock\nimport time\n\nclass BoundedRingBuffer:\n    def __init__(self, capacity: int):\n        self.capacity = capacity\n        self.buffer = [None] * capacity\n        self.read_idx = 0"
+    },
+    {
+      "workload_id": "reasoning",
+      "seq_len": 146,
+      "max_gen_tokens": 512,
+      "encoding": "fp16",
+      "status": "ok",
+      "peak_prefill_vram_mib": 3318.4,
+      "eos_index": 399,
+      "tokens_generated_count": 400,
+      "content_tokens_count": 399,
+      "codec": {
+        "chunk_count": 1,
+        "dense_bytes": 16744448,
+        "wire_bytes": 16744640,
+        "compression_ratio": 1.0,
+        "magkv02_magic_ok": true,
+        "crc32c_hex": "03ab6337",
+        "encode_ms": 6.6928,
+        "decode_ms": 2.5321,
+        "backend": "fp16"
+      },
+      "diversity": {
+        "length": 399,
+        "unique_tokens": 80,
+        "unique_token_ratio": 0.2005,
+        "distinct_2": 0.3945,
+        "max_repeat_ngram": 11,
+        "alternating_pair_ratio": 0.0025,
+        "has_195_198_loop": false,
+        "is_loop_degenerate": true
+      },
+      "match_vs_fp16": {
+        "first_divergence_index": null,
+        "horizons": {
+          "128": {
+            "matched": 128,
+            "total": 128,
+            "exact_match_rate": 1.0,
+            "exact": true
+          },
+          "256": {
+            "matched": 256,
+            "total": 256,
+            "exact_match_rate": 1.0,
+            "exact": true
+          },
+          "512": {
+            "matched": 400,
+            "total": 400,
+            "exact_match_rate": 1.0,
+            "exact": true
+          }
+        }
+      },
+      "text_preview": "Let's solve the problem step by step.\n\n---\n\n### **Step 1: Calculate the number of sensors produced by each crew**\n\n- **Crew Alpha** produces 37 sensors per hour for 5 hours:\n  $$\n  37 \\text{ sensors/hour} \\times 5 \\text{ hours} = 185 \\text{ sensors}\n  $$\n\n- **Crew Beta** produces 29 sensors per hour for 4 hours:\n  $$\n ",
+      "expected": "287",
+      "extracted": "287",
+      "task_accuracy": 1.0
+    },
+    {
+      "workload_id": "reasoning",
+      "seq_len": 146,
+      "max_gen_tokens": 512,
+      "encoding": "k8v4",
+      "status": "ok",
+      "peak_prefill_vram_mib": 3318.4,
+      "eos_index": 399,
+      "tokens_generated_count": 400,
+      "content_tokens_count": 399,
+      "codec": {
+        "chunk_count": 1,
+        "dense_bytes": 16744448,
+        "wire_bytes": 7325888,
+        "compression_ratio": 2.2857,
+        "magkv02_magic_ok": true,
+        "crc32c_hex": "af3cadd3",
+        "encode_ms": 2.911,
+        "decode_ms": 1.7705,
+        "backend": "triton"
+      },
+      "diversity": {
+        "length": 399,
+        "unique_tokens": 80,
+        "unique_token_ratio": 0.2005,
+        "distinct_2": 0.3945,
+        "max_repeat_ngram": 11,
+        "alternating_pair_ratio": 0.0025,
+        "has_195_198_loop": false,
+        "is_loop_degenerate": true
+      },
+      "match_vs_fp16": {
+        "first_divergence_index": null,
+        "horizons": {
+          "128": {
+            "matched": 128,
+            "total": 128,
+            "exact_match_rate": 1.0,
+            "exact": true
+          },
+          "256": {
+            "matched": 256,
+            "total": 256,
+            "exact_match_rate": 1.0,
+            "exact": true
+          },
+          "512": {
+            "matched": 400,
+            "total": 400,
+            "exact_match_rate": 1.0,
+            "exact": true
+          }
+        }
+      },
+      "text_preview": "Let's solve the problem step by step.\n\n---\n\n### **Step 1: Calculate the number of sensors produced by each crew**\n\n- **Crew Alpha** produces 37 sensors per hour for 5 hours:\n  $$\n  37 \\text{ sensors/hour} \\times 5 \\text{ hours} = 185 \\text{ sensors}\n  $$\n\n- **Crew Beta** produces 29 sensors per hour for 4 hours:\n  $$\n ",
+      "expected": "287",
+      "extracted": "287",
+      "task_accuracy": 1.0
+    },
+    {
+      "workload_id": "reasoning",
+      "seq_len": 146,
+      "max_gen_tokens": 512,
+      "encoding": "k4v4_l01",
+      "status": "ok",
+      "peak_prefill_vram_mib": 3318.4,
+      "eos_index": 415,
+      "tokens_generated_count": 416,
+      "content_tokens_count": 415,
+      "codec": {
+        "chunk_count": 1,
+        "dense_bytes": 16744448,
+        "wire_bytes": 4826368,
+        "compression_ratio": 3.4694,
+        "magkv02_magic_ok": true,
+        "crc32c_hex": "557b7488",
+        "encode_ms": 2.2556,
+        "decode_ms": 2.2256,
+        "backend": "triton"
+      },
+      "diversity": {
+        "length": 415,
+        "unique_tokens": 78,
+        "unique_token_ratio": 0.188,
+        "distinct_2": 0.3913,
+        "max_repeat_ngram": 11,
+        "alternating_pair_ratio": 0.0024,
+        "has_195_198_loop": false,
+        "is_loop_degenerate": true
+      },
+      "match_vs_fp16": {
+        "first_divergence_index": 240,
+        "horizons": {
+          "128": {
+            "matched": 128,
+            "total": 128,
+            "exact_match_rate": 1.0,
+            "exact": true
+          },
+          "256": {
+            "matched": 246,
+            "total": 256,
+            "exact_match_rate": 0.960938,
+            "exact": false
+          },
+          "512": {
+            "matched": 251,
+            "total": 400,
+            "exact_match_rate": 0.6275,
+            "exact": false
+          }
+        }
+      },
+      "text_preview": "Let's solve the problem step by step.\n\n---\n\n### **Step 1: Calculate the number of sensors produced by each crew**\n\n- **Crew Alpha** produces 37 sensors per hour for 5 hours:\n  $$\n  37 \\text{ sensors/hour} \\times 5 \\text{ hours} = 185 \\text{ sensors}\n  $$\n\n- **Crew Beta** produces 29 sensors per hour for 4 hours:\n  $$\n ",
+      "expected": "287",
+      "extracted": "273",
+      "task_accuracy": 0.0
+    },
+    {
+      "workload_id": "summarization",
+      "seq_len": 2045,
+      "max_gen_tokens": 512,
+      "encoding": "fp16",
+      "status": "ok",
+      "peak_prefill_vram_mib": 4219.3,
+      "eos_index": null,
+      "tokens_generated_count": 512,
+      "content_tokens_count": 512,
+      "codec": {
+        "chunk_count": 1,
+        "dense_bytes": 234536960,
+        "wire_bytes": 234537152,
+        "compression_ratio": 1.0,
+        "magkv02_magic_ok": true,
+        "crc32c_hex": "e7339776",
+        "encode_ms": 63.0519,
+        "decode_ms": 22.9841,
+        "backend": "fp16"
+      },
+      "diversity": {
+        "length": 512,
+        "unique_tokens": 210,
+        "unique_token_ratio": 0.4102,
+        "distinct_2": 0.638,
+        "max_repeat_ngram": 6,
+        "alternating_pair_ratio": 0.0039,
+        "has_195_198_loop": false,
+        "is_loop_degenerate": false
+      },
+      "match_vs_fp16": {
+        "first_divergence_index": null,
+        "horizons": {
+          "128": {
+            "matched": 128,
+            "total": 128,
+            "exact_match_rate": 1.0,
+            "exact": true
+          },
+          "256": {
+            "matched": 256,
+            "total": 256,
+            "exact_match_rate": 1.0,
+            "exact": true
+          },
+          "512": {
+            "matched": 512,
+            "total": 512,
+            "exact_match_rate": 1.0,
+            "exact": true
+          }
+        }
+      },
+      "text_preview": "**Engineering Incident Summary Report**\n\n---\n\n### **Project Codename and Firmware Build**\n\n- **Project Codename**: Helio-Switch  \n- **Firmware Build**: v4.12.9  \n- **Lead Reviewer**: Takahashi  \n- **Fact Record A**: Approved by lead reviewer Takahashi\n\n---\n\n### **Firmware Revision and Changes**\n\n- **Revision Applied**:",
+      "facts_found": 7,
+      "facts_total": 8,
+      "fact_recall": 0.875,
+      "fact_hits": {
+        "project_codename": true,
+        "packet_drop_pct": true,
+        "firmware_build": true,
+        "primary_root_cause": true,
+        "recovery_minutes": true,
+        "affected_rack_count": false,
+        "memory_cap_mib": true,
+        "lead_reviewer": true
+      }
+    },
+    {
+      "workload_id": "summarization",
+      "seq_len": 2045,
+      "max_gen_tokens": 512,
+      "encoding": "k8v4",
+      "status": "ok",
+      "peak_prefill_vram_mib": 4219.3,
+      "eos_index": null,
+      "tokens_generated_count": 512,
+      "content_tokens_count": 512,
+      "codec": {
+        "chunk_count": 1,
+        "dense_bytes": 234536960,
+        "wire_bytes": 102610112,
+        "compression_ratio": 2.2857,
+        "magkv02_magic_ok": true,
+        "crc32c_hex": "afb2a420",
+        "encode_ms": 35.6304,
+        "decode_ms": 50.2945,
+        "backend": "triton"
+      },
+      "diversity": {
+        "length": 512,
+        "unique_tokens": 157,
+        "unique_token_ratio": 0.3066,
+        "distinct_2": 0.5068,
+        "max_repeat_ngram": 5,
+        "alternating_pair_ratio": 0.0039,
+        "has_195_198_loop": false,
+        "is_loop_degenerate": false
+      },
+      "match_vs_fp16": {
+        "first_divergence_index": 5,
+        "horizons": {
+          "128": {
+            "matched": 5,
+            "total": 128,
+            "exact_match_rate": 0.039062,
+            "exact": false
+          },
+          "256": {
+            "matched": 8,
+            "total": 256,
+            "exact_match_rate": 0.03125,
+            "exact": false
+          },
+          "512": {
+            "matched": 9,
+            "total": 512,
+            "exact_match_rate": 0.017578,
+            "exact": false
+          }
+        }
+      },
+      "text_preview": "**Engineering Incident Summary Report**  \n**Project Codename:** Helio-Switch  \n**Firmware Build:** v4.12.9  \n**Lead Reviewer:** Takahashi  \n**Primary Root Cause:** Watchdog timer mismatch coupled with stalled CRC retries  \n**Recovery Duration:** 43 minutes after capping frame transfers strictly at 256 MiB  \n**Enforced ",
+      "facts_found": 8,
+      "facts_total": 8,
+      "fact_recall": 1.0,
+      "fact_hits": {
+        "project_codename": true,
+        "packet_drop_pct": true,
+        "firmware_build": true,
+        "primary_root_cause": true,
+        "recovery_minutes": true,
+        "affected_rack_count": true,
+        "memory_cap_mib": true,
+        "lead_reviewer": true
+      }
+    },
+    {
+      "workload_id": "summarization",
+      "seq_len": 2045,
+      "max_gen_tokens": 512,
+      "encoding": "k4v4_l01",
+      "status": "ok",
+      "peak_prefill_vram_mib": 4219.3,
+      "eos_index": null,
+      "tokens_generated_count": 512,
+      "content_tokens_count": 512,
+      "codec": {
+        "chunk_count": 1,
+        "dense_bytes": 234536960,
+        "wire_bytes": 67599744,
+        "compression_ratio": 3.4695,
+        "magkv02_magic_ok": true,
+        "crc32c_hex": "7881e620",
+        "encode_ms": 29.874,
+        "decode_ms": 14.4082,
+        "backend": "triton"
+      },
+      "diversity": {
+        "length": 512,
+        "unique_tokens": 120,
+        "unique_token_ratio": 0.2344,
+        "distinct_2": 0.499,
+        "max_repeat_ngram": 12,
+        "alternating_pair_ratio": 0.0078,
+        "has_195_198_loop": false,
+        "is_loop_degenerate": true
+      },
+      "match_vs_fp16": {
+        "first_divergence_index": 55,
+        "horizons": {
+          "128": {
+            "matched": 56,
+            "total": 128,
+            "exact_match_rate": 0.4375,
+            "exact": false
+          },
+          "256": {
+            "matched": 58,
+            "total": 256,
+            "exact_match_rate": 0.226562,
+            "exact": false
+          },
+          "512": {
+            "matched": 63,
+            "total": 512,
+            "exact_match_rate": 0.123047,
+            "exact": false
+          }
+        }
+      },
+      "text_preview": "**Engineering Incident Summary Report**\n\n---\n\n### **Project Codename and Firmware Build**\n\n- **Project Codename**: Helio-Switch  \n- **Firmware Build**: v4.12.9  \n- **Lead Reviewer**: Takahashi  \n- **Fact Record B**: Observed packet drop rate spiked to 0.37% across 14 optical racks during peak failover.\n\n---\n\n### **Firm",
+      "facts_found": 8,
+      "facts_total": 8,
+      "fact_recall": 1.0,
+      "fact_hits": {
+        "project_codename": true,
+        "packet_drop_pct": true,
+        "firmware_build": true,
+        "primary_root_cause": true,
+        "recovery_minutes": true,
+        "affected_rack_count": true,
+        "memory_cap_mib": true,
+        "lead_reviewer": true
+      }
+    },
+    {
+      "workload_id": "summarization",
+      "seq_len": 4096,
+      "max_gen_tokens": 512,
+      "encoding": "fp16",
+      "status": "ok",
+      "peak_prefill_vram_mib": 6332.5,
+      "eos_index": null,
+      "tokens_generated_count": 512,
+      "content_tokens_count": 512,
+      "codec": {
+        "chunk_count": 2,
+        "dense_bytes": 469762048,
+        "wire_bytes": 469762432,
+        "compression_ratio": 1.0,
+        "magkv02_magic_ok": true,
+        "crc32c_hex": "f6d0235c",
+        "chunk_crc32c_hexes": [
+          "f6d0235c",
+          "7b856ff2"
+        ],
+        "encode_ms": 138.894,
+        "decode_ms": 44.9597,
+        "backend": "fp16"
+      },
+      "diversity": {
+        "length": 512,
+        "unique_tokens": 234,
+        "unique_token_ratio": 0.457,
+        "distinct_2": 0.7123,
+        "max_repeat_ngram": 3,
+        "alternating_pair_ratio": 0.0039,
+        "has_195_198_loop": false,
+        "is_loop_degenerate": false
+      },
+      "match_vs_fp16": {
+        "first_divergence_index": null,
+        "horizons": {
+          "128": {
+            "matched": 128,
+            "total": 128,
+            "exact_match_rate": 1.0,
+            "exact": true
+          },
+          "256": {
+            "matched": 256,
+            "total": 256,
+            "exact_match_rate": 1.0,
+            "exact": true
+          },
+          "512": {
+            "matched": 512,
+            "total": 512,
+            "exact_match_rate": 1.0,
+            "exact": true
+          }
+        }
+      },
+      "text_preview": "**Engineering Incident Summary Report**\n\n---\n\n### **Project Codename**: Helio-Switch  \n**Firmware Build**: v4.12.9  \n**Lead Reviewer**: Takahashi  \n**Primary Root Cause**: Watchdog timer mismatch coupled with stalled CRC retries  \n**Exact Packet Drop Rate**: 0.37% across 14 optical racks  \n**Number of Affected Racks**:",
+      "facts_found": 8,
+      "facts_total": 8,
+      "fact_recall": 1.0,
+      "fact_hits": {
+        "project_codename": true,
+        "packet_drop_pct": true,
+        "firmware_build": true,
+        "primary_root_cause": true,
+        "recovery_minutes": true,
+        "affected_rack_count": true,
+        "memory_cap_mib": true,
+        "lead_reviewer": true
+      }
+    },
+    {
+      "workload_id": "summarization",
+      "seq_len": 4096,
+      "max_gen_tokens": 512,
+      "encoding": "k8v4",
+      "status": "ok",
+      "peak_prefill_vram_mib": 6332.5,
+      "eos_index": null,
+      "tokens_generated_count": 512,
+      "content_tokens_count": 512,
+      "codec": {
+        "chunk_count": 1,
+        "dense_bytes": 469762048,
+        "wire_bytes": 205521088,
+        "compression_ratio": 2.2857,
+        "magkv02_magic_ok": true,
+        "crc32c_hex": "38fadef8",
+        "encode_ms": 102.8799,
+        "decode_ms": 47.4685,
+        "backend": "triton"
+      },
+      "diversity": {
+        "length": 512,
+        "unique_tokens": 54,
+        "unique_token_ratio": 0.1055,
+        "distinct_2": 0.1977,
+        "max_repeat_ngram": 31,
+        "alternating_pair_ratio": 0.0059,
+        "has_195_198_loop": false,
+        "is_loop_degenerate": true
+      },
+      "match_vs_fp16": {
+        "first_divergence_index": 12,
+        "horizons": {
+          "128": {
+            "matched": 19,
+            "total": 128,
+            "exact_match_rate": 0.148438,
+            "exact": false
+          },
+          "256": {
+            "matched": 23,
+            "total": 256,
+            "exact_match_rate": 0.089844,
+            "exact": false
+          },
+          "512": {
+            "matched": 30,
+            "total": 512,
+            "exact_match_rate": 0.058594,
+            "exact": false
+          }
+        }
+      },
+      "text_preview": "**Engineering Incident Summary Report**\n\n---\n\n### **Project Codename**  \n**Helio-Switch (firmware build v4.12.9)**  \n**Lead Reviewer:** Takahashi\n\n---\n\n### **Firmware Build**  \n- **Build Version:** v4.12.9  \n- **Approved by:** Takahashi  \n- **Revisions Applied:** r25.5, r11.5, r29.4, r31.7, r83.7, r28.8, r82.7, r56.5, ",
+      "facts_found": 3,
+      "facts_total": 8,
+      "fact_recall": 0.375,
+      "fact_hits": {
+        "project_codename": true,
+        "packet_drop_pct": false,
+        "firmware_build": true,
+        "primary_root_cause": false,
+        "recovery_minutes": false,
+        "affected_rack_count": false,
+        "memory_cap_mib": false,
+        "lead_reviewer": true
+      }
+    },
+    {
+      "workload_id": "summarization",
+      "seq_len": 4096,
+      "max_gen_tokens": 512,
+      "encoding": "k4v4_l01",
+      "status": "ok",
+      "peak_prefill_vram_mib": 6332.5,
+      "eos_index": null,
+      "tokens_generated_count": 512,
+      "content_tokens_count": 512,
+      "codec": {
+        "chunk_count": 1,
+        "dense_bytes": 469762048,
+        "wire_bytes": 135397568,
+        "compression_ratio": 3.4695,
+        "magkv02_magic_ok": true,
+        "crc32c_hex": "14119339",
+        "encode_ms": 97.9413,
+        "decode_ms": 43.799,
+        "backend": "triton"
+      },
+      "diversity": {
+        "length": 512,
+        "unique_tokens": 49,
+        "unique_token_ratio": 0.0957,
+        "distinct_2": 0.3131,
+        "max_repeat_ngram": 20,
+        "alternating_pair_ratio": 0.0157,
+        "has_195_198_loop": false,
+        "is_loop_degenerate": true
+      },
+      "match_vs_fp16": {
+        "first_divergence_index": 12,
+        "horizons": {
+          "128": {
+            "matched": 14,
+            "total": 128,
+            "exact_match_rate": 0.109375,
+            "exact": false
+          },
+          "256": {
+            "matched": 17,
+            "total": 256,
+            "exact_match_rate": 0.066406,
+            "exact": false
+          },
+          "512": {
+            "matched": 27,
+            "total": 512,
+            "exact_match_rate": 0.052734,
+            "exact": false
+          }
+        }
+      },
+      "text_preview": "**Engineering Incident Summary Report**\n\n---\n\n### **Project Codename**\n- **Project Codename**: Helio-Switch  \n- **Firmware Build**: v4.12.9  \n- **Lead Reviewer**: Takahashi\n\n---\n\n### **Firmware Build Details**\n- **Revision**: r25.5 (Log ENG-2400-197)  \n- **Revision**: r11.5 (Log ENG-2401-496)  \n- **Revision**: r29.4 (L",
+      "facts_found": 3,
+      "facts_total": 8,
+      "fact_recall": 0.375,
+      "fact_hits": {
+        "project_codename": true,
+        "packet_drop_pct": false,
+        "firmware_build": true,
+        "primary_root_cause": false,
+        "recovery_minutes": false,
+        "affected_rack_count": false,
+        "memory_cap_mib": false,
+        "lead_reviewer": true
+      }
+    },
+    {
+      "workload_id": "retrieval",
+      "seq_len": 512,
+      "max_gen_tokens": 128,
+      "encoding": "fp16",
+      "status": "ok",
+      "peak_prefill_vram_mib": 3411.6,
+      "eos_index": 41,
+      "tokens_generated_count": 42,
+      "content_tokens_count": 41,
+      "codec": {
+        "chunk_count": 1,
+        "dense_bytes": 58720256,
+        "wire_bytes": 58720448,
+        "compression_ratio": 1.0,
+        "magkv02_magic_ok": true,
+        "crc32c_hex": "c701bfa2",
+        "encode_ms": 17.5216,
+        "decode_ms": 6.7235,
+        "backend": "fp16"
+      },
+      "diversity": {
+        "length": 41,
+        "unique_tokens": 36,
+        "unique_token_ratio": 0.878,
+        "distinct_2": 1.0,
+        "max_repeat_ngram": 1,
+        "alternating_pair_ratio": 0.0256,
+        "has_195_198_loop": false,
+        "is_loop_degenerate": false
+      },
+      "match_vs_fp16": {
+        "first_divergence_index": null,
+        "horizons": {
+          "128": {
+            "matched": 42,
+            "total": 42,
+            "exact_match_rate": 1.0,
+            "exact": true
+          },
+          "256": {
+            "matched": 42,
+            "total": 42,
+            "exact_match_rate": 1.0,
+            "exact": true
+          },
+          "512": {
+            "matched": 42,
+            "total": 42,
+            "exact_match_rate": 1.0,
+            "exact": true
+          }
+        }
+      },
+      "text_preview": "The verified cold-storage recovery token is ARCHIVE-KEY-7Q4M-9X2K, stored in Vault-19B with CRC verification tag 0x4E8A.",
+      "key_exact_match": true,
+      "task_accuracy": 1.0,
+      "all_fields_recall": 1.0,
+      "field_hits": {
+        "ARCHIVE-KEY-7Q4M-9X2K": true,
+        "Vault-19B": true,
+        "0x4E8A": true
+      }
+    },
+    {
+      "workload_id": "retrieval",
+      "seq_len": 512,
+      "max_gen_tokens": 128,
+      "encoding": "k8v4",
+      "status": "ok",
+      "peak_prefill_vram_mib": 3411.6,
+      "eos_index": 41,
+      "tokens_generated_count": 42,
+      "content_tokens_count": 41,
+      "codec": {
+        "chunk_count": 1,
+        "dense_bytes": 58720256,
+        "wire_bytes": 25690304,
+        "compression_ratio": 2.2857,
+        "magkv02_magic_ok": true,
+        "crc32c_hex": "e28284eb",
+        "encode_ms": 8.0578,
+        "decode_ms": 4.437,
+        "backend": "triton"
+      },
+      "diversity": {
+        "length": 41,
+        "unique_tokens": 36,
+        "unique_token_ratio": 0.878,
+        "distinct_2": 1.0,
+        "max_repeat_ngram": 1,
+        "alternating_pair_ratio": 0.0256,
+        "has_195_198_loop": false,
+        "is_loop_degenerate": false
+      },
+      "match_vs_fp16": {
+        "first_divergence_index": null,
+        "horizons": {
+          "128": {
+            "matched": 42,
+            "total": 42,
+            "exact_match_rate": 1.0,
+            "exact": true
+          },
+          "256": {
+            "matched": 42,
+            "total": 42,
+            "exact_match_rate": 1.0,
+            "exact": true
+          },
+          "512": {
+            "matched": 42,
+            "total": 42,
+            "exact_match_rate": 1.0,
+            "exact": true
+          }
+        }
+      },
+      "text_preview": "The verified cold-storage recovery token is ARCHIVE-KEY-7Q4M-9X2K, stored in Vault-19B with CRC verification tag 0x4E8A.",
+      "key_exact_match": true,
+      "task_accuracy": 1.0,
+      "all_fields_recall": 1.0,
+      "field_hits": {
+        "ARCHIVE-KEY-7Q4M-9X2K": true,
+        "Vault-19B": true,
+        "0x4E8A": true
+      }
+    },
+    {
+      "workload_id": "retrieval",
+      "seq_len": 512,
+      "max_gen_tokens": 128,
+      "encoding": "k4v4_l01",
+      "status": "ok",
+      "peak_prefill_vram_mib": 3411.6,
+      "eos_index": 45,
+      "tokens_generated_count": 46,
+      "content_tokens_count": 45,
+      "codec": {
+        "chunk_count": 1,
+        "dense_bytes": 58720256,
+        "wire_bytes": 16924864,
+        "compression_ratio": 3.4695,
+        "magkv02_magic_ok": true,
+        "crc32c_hex": "c9470a39",
+        "encode_ms": 5.9564,
+        "decode_ms": 8.4534,
+        "backend": "triton"
+      },
+      "diversity": {
+        "length": 45,
+        "unique_tokens": 37,
+        "unique_token_ratio": 0.8222,
+        "distinct_2": 1.0,
+        "max_repeat_ngram": 1,
+        "alternating_pair_ratio": 0.0233,
+        "has_195_198_loop": false,
+        "is_loop_degenerate": false
+      },
+      "match_vs_fp16": {
+        "first_divergence_index": 7,
+        "horizons": {
+          "128": {
+            "matched": 7,
+            "total": 42,
+            "exact_match_rate": 0.166667,
+            "exact": false
+          },
+          "256": {
+            "matched": 7,
+            "total": 42,
+            "exact_match_rate": 0.166667,
+            "exact": false
+          },
+          "512": {
+            "matched": 7,
+            "total": 42,
+            "exact_match_rate": 0.166667,
+            "exact": false
+          }
+        }
+      },
+      "text_preview": "The verified cold-storage recovery token is **ARCHIVE-KEY-7Q4M-9X2K**, stored in **Vault-19B** with CRC verification tag **0x4E8A**.",
+      "key_exact_match": true,
+      "task_accuracy": 1.0,
+      "all_fields_recall": 1.0,
+      "field_hits": {
+        "ARCHIVE-KEY-7Q4M-9X2K": true,
+        "Vault-19B": true,
+        "0x4E8A": true
+      }
+    },
+    {
+      "workload_id": "retrieval",
+      "seq_len": 2048,
+      "max_gen_tokens": 128,
+      "encoding": "fp16",
+      "status": "ok",
+      "peak_prefill_vram_mib": 4219.4,
+      "eos_index": 51,
+      "tokens_generated_count": 52,
+      "content_tokens_count": 51,
+      "codec": {
+        "chunk_count": 1,
+        "dense_bytes": 234881024,
+        "wire_bytes": 234881216,
+        "compression_ratio": 1.0,
+        "magkv02_magic_ok": true,
+        "crc32c_hex": "0141c12e",
+        "encode_ms": 65.9163,
+        "decode_ms": 22.8812,
+        "backend": "fp16"
+      },
+      "diversity": {
+        "length": 51,
+        "unique_tokens": 43,
+        "unique_token_ratio": 0.8431,
+        "distinct_2": 1.0,
+        "max_repeat_ngram": 1,
+        "alternating_pair_ratio": 0.0204,
+        "has_195_198_loop": false,
+        "is_loop_degenerate": false
+      },
+      "match_vs_fp16": {
+        "first_divergence_index": null,
+        "horizons": {
+          "128": {
+            "matched": 52,
+            "total": 52,
+            "exact_match_rate": 1.0,
+            "exact": true
+          },
+          "256": {
+            "matched": 52,
+            "total": 52,
+            "exact_match_rate": 1.0,
+            "exact": true
+          },
+          "512": {
+            "matched": 52,
+            "total": 52,
+            "exact_match_rate": 1.0,
+            "exact": true
+          }
+        }
+      },
+      "text_preview": "The exact cold-storage recovery token for the Meridian turbine audit is **ARCHIVE-KEY-7Q4M-9X2K**, stored in **Vault-19B** with CRC verification tag **0x4E8A**.",
+      "key_exact_match": true,
+      "task_accuracy": 1.0,
+      "all_fields_recall": 1.0,
+      "field_hits": {
+        "ARCHIVE-KEY-7Q4M-9X2K": true,
+        "Vault-19B": true,
+        "0x4E8A": true
+      }
+    },
+    {
+      "workload_id": "retrieval",
+      "seq_len": 2048,
+      "max_gen_tokens": 128,
+      "encoding": "k8v4",
+      "status": "ok",
+      "peak_prefill_vram_mib": 4219.4,
+      "eos_index": 51,
+      "tokens_generated_count": 52,
+      "content_tokens_count": 51,
+      "codec": {
+        "chunk_count": 1,
+        "dense_bytes": 234881024,
+        "wire_bytes": 102760640,
+        "compression_ratio": 2.2857,
+        "magkv02_magic_ok": true,
+        "crc32c_hex": "731c7a49",
+        "encode_ms": 30.6199,
+        "decode_ms": 14.5943,
+        "backend": "triton"
+      },
+      "diversity": {
+        "length": 51,
+        "unique_tokens": 43,
+        "unique_token_ratio": 0.8431,
+        "distinct_2": 1.0,
+        "max_repeat_ngram": 1,
+        "alternating_pair_ratio": 0.0204,
+        "has_195_198_loop": false,
+        "is_loop_degenerate": false
+      },
+      "match_vs_fp16": {
+        "first_divergence_index": null,
+        "horizons": {
+          "128": {
+            "matched": 52,
+            "total": 52,
+            "exact_match_rate": 1.0,
+            "exact": true
+          },
+          "256": {
+            "matched": 52,
+            "total": 52,
+            "exact_match_rate": 1.0,
+            "exact": true
+          },
+          "512": {
+            "matched": 52,
+            "total": 52,
+            "exact_match_rate": 1.0,
+            "exact": true
+          }
+        }
+      },
+      "text_preview": "The exact cold-storage recovery token for the Meridian turbine audit is **ARCHIVE-KEY-7Q4M-9X2K**, stored in **Vault-19B** with CRC verification tag **0x4E8A**.",
+      "key_exact_match": true,
+      "task_accuracy": 1.0,
+      "all_fields_recall": 1.0,
+      "field_hits": {
+        "ARCHIVE-KEY-7Q4M-9X2K": true,
+        "Vault-19B": true,
+        "0x4E8A": true
+      }
+    },
+    {
+      "workload_id": "retrieval",
+      "seq_len": 2048,
+      "max_gen_tokens": 128,
+      "encoding": "k4v4_l01",
+      "status": "ok",
+      "peak_prefill_vram_mib": 4219.4,
+      "eos_index": 45,
+      "tokens_generated_count": 46,
+      "content_tokens_count": 45,
+      "codec": {
+        "chunk_count": 1,
+        "dense_bytes": 234881024,
+        "wire_bytes": 67698880,
+        "compression_ratio": 3.4695,
+        "magkv02_magic_ok": true,
+        "crc32c_hex": "b2c413ed",
+        "encode_ms": 25.8995,
+        "decode_ms": 11.4441,
+        "backend": "triton"
+      },
+      "diversity": {
+        "length": 45,
+        "unique_tokens": 37,
+        "unique_token_ratio": 0.8222,
+        "distinct_2": 1.0,
+        "max_repeat_ngram": 1,
+        "alternating_pair_ratio": 0.0233,
+        "has_195_198_loop": false,
+        "is_loop_degenerate": false
+      },
+      "match_vs_fp16": {
+        "first_divergence_index": 6,
+        "horizons": {
+          "128": {
+            "matched": 6,
+            "total": 52,
+            "exact_match_rate": 0.115385,
+            "exact": false
+          },
+          "256": {
+            "matched": 6,
+            "total": 52,
+            "exact_match_rate": 0.115385,
+            "exact": false
+          },
+          "512": {
+            "matched": 6,
+            "total": 52,
+            "exact_match_rate": 0.115385,
+            "exact": false
+          }
+        }
+      },
+      "text_preview": "The exact cold-storage recovery token is **ARCHIVE-KEY-7Q4M-9X2K**, stored in **Vault-19B** with CRC verification tag **0x4E8A**.",
+      "key_exact_match": true,
+      "task_accuracy": 1.0,
+      "all_fields_recall": 1.0,
+      "field_hits": {
+        "ARCHIVE-KEY-7Q4M-9X2K": true,
+        "Vault-19B": true,
+        "0x4E8A": true
+      }
+    },
+    {
+      "workload_id": "retrieval",
+      "seq_len": 4096,
+      "max_gen_tokens": 128,
+      "encoding": "fp16",
+      "status": "ok",
+      "peak_prefill_vram_mib": 6332.5,
+      "eos_index": 51,
+      "tokens_generated_count": 52,
+      "content_tokens_count": 51,
+      "codec": {
+        "chunk_count": 2,
+        "dense_bytes": 469762048,
+        "wire_bytes": 469762432,
+        "compression_ratio": 1.0,
+        "magkv02_magic_ok": true,
+        "crc32c_hex": "584b6160",
+        "chunk_crc32c_hexes": [
+          "584b6160",
+          "0f4503cd"
+        ],
+        "encode_ms": 126.529,
+        "decode_ms": 44.2559,
+        "backend": "fp16"
+      },
+      "diversity": {
+        "length": 51,
+        "unique_tokens": 43,
+        "unique_token_ratio": 0.8431,
+        "distinct_2": 1.0,
+        "max_repeat_ngram": 1,
+        "alternating_pair_ratio": 0.0204,
+        "has_195_198_loop": false,
+        "is_loop_degenerate": false
+      },
+      "match_vs_fp16": {
+        "first_divergence_index": null,
+        "horizons": {
+          "128": {
+            "matched": 52,
+            "total": 52,
+            "exact_match_rate": 1.0,
+            "exact": true
+          },
+          "256": {
+            "matched": 52,
+            "total": 52,
+            "exact_match_rate": 1.0,
+            "exact": true
+          },
+          "512": {
+            "matched": 52,
+            "total": 52,
+            "exact_match_rate": 1.0,
+            "exact": true
+          }
+        }
+      },
+      "text_preview": "The verified cold-storage recovery token for the Meridian turbine audit is **ARCHIVE-KEY-7Q4M-9X2K**, stored inside **Vault-19B** with CRC verification tag **0x4E8A**.",
+      "key_exact_match": true,
+      "task_accuracy": 1.0,
+      "all_fields_recall": 1.0,
+      "field_hits": {
+        "ARCHIVE-KEY-7Q4M-9X2K": true,
+        "Vault-19B": true,
+        "0x4E8A": true
+      }
+    },
+    {
+      "workload_id": "retrieval",
+      "seq_len": 4096,
+      "max_gen_tokens": 128,
+      "encoding": "k8v4",
+      "status": "ok",
+      "peak_prefill_vram_mib": 6332.5,
+      "eos_index": 51,
+      "tokens_generated_count": 52,
+      "content_tokens_count": 51,
+      "codec": {
+        "chunk_count": 1,
+        "dense_bytes": 469762048,
+        "wire_bytes": 205521088,
+        "compression_ratio": 2.2857,
+        "magkv02_magic_ok": true,
+        "crc32c_hex": "07511f52",
+        "encode_ms": 67.3787,
+        "decode_ms": 28.6884,
+        "backend": "triton"
+      },
+      "diversity": {
+        "length": 51,
+        "unique_tokens": 43,
+        "unique_token_ratio": 0.8431,
+        "distinct_2": 1.0,
+        "max_repeat_ngram": 1,
+        "alternating_pair_ratio": 0.0204,
+        "has_195_198_loop": false,
+        "is_loop_degenerate": false
+      },
+      "match_vs_fp16": {
+        "first_divergence_index": null,
+        "horizons": {
+          "128": {
+            "matched": 52,
+            "total": 52,
+            "exact_match_rate": 1.0,
+            "exact": true
+          },
+          "256": {
+            "matched": 52,
+            "total": 52,
+            "exact_match_rate": 1.0,
+            "exact": true
+          },
+          "512": {
+            "matched": 52,
+            "total": 52,
+            "exact_match_rate": 1.0,
+            "exact": true
+          }
+        }
+      },
+      "text_preview": "The verified cold-storage recovery token for the Meridian turbine audit is **ARCHIVE-KEY-7Q4M-9X2K**, stored inside **Vault-19B** with CRC verification tag **0x4E8A**.",
+      "key_exact_match": true,
+      "task_accuracy": 1.0,
+      "all_fields_recall": 1.0,
+      "field_hits": {
+        "ARCHIVE-KEY-7Q4M-9X2K": true,
+        "Vault-19B": true,
+        "0x4E8A": true
+      }
+    },
+    {
+      "workload_id": "retrieval",
+      "seq_len": 4096,
+      "max_gen_tokens": 128,
+      "encoding": "k4v4_l01",
+      "status": "ok",
+      "peak_prefill_vram_mib": 6332.5,
+      "eos_index": 51,
+      "tokens_generated_count": 52,
+      "content_tokens_count": 51,
+      "codec": {
+        "chunk_count": 1,
+        "dense_bytes": 469762048,
+        "wire_bytes": 135397568,
+        "compression_ratio": 3.4695,
+        "magkv02_magic_ok": true,
+        "crc32c_hex": "23f7bbf0",
+        "encode_ms": 55.8811,
+        "decode_ms": 21.3062,
+        "backend": "triton"
+      },
+      "diversity": {
+        "length": 51,
+        "unique_tokens": 43,
+        "unique_token_ratio": 0.8431,
+        "distinct_2": 1.0,
+        "max_repeat_ngram": 1,
+        "alternating_pair_ratio": 0.0204,
+        "has_195_198_loop": false,
+        "is_loop_degenerate": false
+      },
+      "match_vs_fp16": {
+        "first_divergence_index": null,
+        "horizons": {
+          "128": {
+            "matched": 52,
+            "total": 52,
+            "exact_match_rate": 1.0,
+            "exact": true
+          },
+          "256": {
+            "matched": 52,
+            "total": 52,
+            "exact_match_rate": 1.0,
+            "exact": true
+          },
+          "512": {
+            "matched": 52,
+            "total": 52,
+            "exact_match_rate": 1.0,
+            "exact": true
+          }
+        }
+      },
+      "text_preview": "The verified cold-storage recovery token for the Meridian turbine audit is **ARCHIVE-KEY-7Q4M-9X2K**, stored inside **Vault-19B** with CRC verification tag **0x4E8A**.",
+      "key_exact_match": true,
+      "task_accuracy": 1.0,
+      "all_fields_recall": 1.0,
+      "field_hits": {
+        "ARCHIVE-KEY-7Q4M-9X2K": true,
+        "Vault-19B": true,
+        "0x4E8A": true
+      }
+    },
+    {
+      "workload_id": "retrieval",
+      "seq_len": 8189,
+      "max_gen_tokens": 128,
+      "encoding": "fp16",
+      "status": "ok",
+      "peak_prefill_vram_mib": 14106.2,
+      "eos_index": 51,
+      "tokens_generated_count": 52,
+      "content_tokens_count": 51,
+      "codec": {
+        "chunk_count": 4,
+        "dense_bytes": 939180032,
+        "wire_bytes": 939180800,
+        "compression_ratio": 1.0,
+        "magkv02_magic_ok": true,
+        "crc32c_hex": "5c26f417",
+        "chunk_crc32c_hexes": [
+          "5c26f417",
+          "a03acf81",
+          "b6e092f1",
+          "96e56ca8"
+        ],
+        "encode_ms": 275.9837,
+        "decode_ms": 91.4826,
+        "backend": "fp16"
+      },
+      "diversity": {
+        "length": 51,
+        "unique_tokens": 43,
+        "unique_token_ratio": 0.8431,
+        "distinct_2": 1.0,
+        "max_repeat_ngram": 1,
+        "alternating_pair_ratio": 0.0204,
+        "has_195_198_loop": false,
+        "is_loop_degenerate": false
+      },
+      "match_vs_fp16": {
+        "first_divergence_index": null,
+        "horizons": {
+          "128": {
+            "matched": 52,
+            "total": 52,
+            "exact_match_rate": 1.0,
+            "exact": true
+          },
+          "256": {
+            "matched": 52,
+            "total": 52,
+            "exact_match_rate": 1.0,
+            "exact": true
+          },
+          "512": {
+            "matched": 52,
+            "total": 52,
+            "exact_match_rate": 1.0,
+            "exact": true
+          }
+        }
+      },
+      "text_preview": "The verified cold-storage recovery token for the Meridian turbine audit is **ARCHIVE-KEY-7Q4M-9X2K**, stored inside **Vault-19B** with CRC verification tag **0x4E8A**.",
+      "key_exact_match": true,
+      "task_accuracy": 1.0,
+      "all_fields_recall": 1.0,
+      "field_hits": {
+        "ARCHIVE-KEY-7Q4M-9X2K": true,
+        "Vault-19B": true,
+        "0x4E8A": true
+      }
+    },
+    {
+      "workload_id": "retrieval",
+      "seq_len": 8189,
+      "max_gen_tokens": 128,
+      "encoding": "k8v4",
+      "status": "ok",
+      "peak_prefill_vram_mib": 14106.2,
+      "eos_index": 51,
+      "tokens_generated_count": 52,
+      "content_tokens_count": 51,
+      "codec": {
+        "chunk_count": 2,
+        "dense_bytes": 939180032,
+        "wire_bytes": 410891648,
+        "compression_ratio": 2.2857,
+        "magkv02_magic_ok": true,
+        "crc32c_hex": "9cadb90a",
+        "chunk_crc32c_hexes": [
+          "9cadb90a",
+          "1c552240"
+        ],
+        "encode_ms": 147.3981,
+        "decode_ms": 46.5877,
+        "backend": "triton"
+      },
+      "diversity": {
+        "length": 51,
+        "unique_tokens": 43,
+        "unique_token_ratio": 0.8431,
+        "distinct_2": 1.0,
+        "max_repeat_ngram": 1,
+        "alternating_pair_ratio": 0.0204,
+        "has_195_198_loop": false,
+        "is_loop_degenerate": false
+      },
+      "match_vs_fp16": {
+        "first_divergence_index": null,
+        "horizons": {
+          "128": {
+            "matched": 52,
+            "total": 52,
+            "exact_match_rate": 1.0,
+            "exact": true
+          },
+          "256": {
+            "matched": 52,
+            "total": 52,
+            "exact_match_rate": 1.0,
+            "exact": true
+          },
+          "512": {
+            "matched": 52,
+            "total": 52,
+            "exact_match_rate": 1.0,
+            "exact": true
+          }
+        }
+      },
+      "text_preview": "The verified cold-storage recovery token for the Meridian turbine audit is **ARCHIVE-KEY-7Q4M-9X2K**, stored inside **Vault-19B** with CRC verification tag **0x4E8A**.",
+      "key_exact_match": true,
+      "task_accuracy": 1.0,
+      "all_fields_recall": 1.0,
+      "field_hits": {
+        "ARCHIVE-KEY-7Q4M-9X2K": true,
+        "Vault-19B": true,
+        "0x4E8A": true
+      }
+    },
+    {
+      "workload_id": "retrieval",
+      "seq_len": 8189,
+      "max_gen_tokens": 128,
+      "encoding": "k4v4_l01",
+      "status": "ok",
+      "peak_prefill_vram_mib": 14106.2,
+      "eos_index": 51,
+      "tokens_generated_count": 52,
+      "content_tokens_count": 51,
+      "codec": {
+        "chunk_count": 2,
+        "dense_bytes": 939180032,
+        "wire_bytes": 270696000,
+        "compression_ratio": 3.4695,
+        "magkv02_magic_ok": true,
+        "crc32c_hex": "6bdbf60e",
+        "chunk_crc32c_hexes": [
+          "6bdbf60e",
+          "81fa3764"
+        ],
+        "encode_ms": 131.289,
+        "decode_ms": 38.1197,
+        "backend": "triton"
+      },
+      "diversity": {
+        "length": 51,
+        "unique_tokens": 43,
+        "unique_token_ratio": 0.8431,
+        "distinct_2": 1.0,
+        "max_repeat_ngram": 1,
+        "alternating_pair_ratio": 0.0204,
+        "has_195_198_loop": false,
+        "is_loop_degenerate": false
+      },
+      "match_vs_fp16": {
+        "first_divergence_index": null,
+        "horizons": {
+          "128": {
+            "matched": 52,
+            "total": 52,
+            "exact_match_rate": 1.0,
+            "exact": true
+          },
+          "256": {
+            "matched": 52,
+            "total": 52,
+            "exact_match_rate": 1.0,
+            "exact": true
+          },
+          "512": {
+            "matched": 52,
+            "total": 52,
+            "exact_match_rate": 1.0,
+            "exact": true
+          }
+        }
+      },
+      "text_preview": "The verified cold-storage recovery token for the Meridian turbine audit is **ARCHIVE-KEY-7Q4M-9X2K**, stored inside **Vault-19B** with CRC verification tag **0x4E8A**.",
+      "key_exact_match": true,
+      "task_accuracy": 1.0,
+      "all_fields_recall": 1.0,
+      "field_hits": {
+        "ARCHIVE-KEY-7Q4M-9X2K": true,
+        "Vault-19B": true,
+        "0x4E8A": true
+      }
+    },
+    {
+      "workload_id": "retrieval",
+      "seq_len": 16383,
+      "max_gen_tokens": 128,
+      "encoding": "fp16",
+      "status": "SKIPPED_VRAM_SPILL",
+      "reason": "CUDA out of memory. Tried to allocate 16.00 GiB. GPU 0 has a total capacity of 14.74 GiB of which 9.11 GiB is free. Including non-PyTorch memory, this process has 5.63 GiB memory in use. Of the allocated memory 5.22 GiB is allocated by PyTo"
+    },
+    {
+      "workload_id": "retrieval",
+      "seq_len": 16383,
+      "max_gen_tokens": 128,
+      "encoding": "k8v4",
+      "status": "SKIPPED_VRAM_SPILL",
+      "reason": "CUDA out of memory. Tried to allocate 16.00 GiB. GPU 0 has a total capacity of 14.74 GiB of which 9.11 GiB is free. Including non-PyTorch memory, this process has 5.63 GiB memory in use. Of the allocated memory 5.22 GiB is allocated by PyTo"
+    },
+    {
+      "workload_id": "retrieval",
+      "seq_len": 16383,
+      "max_gen_tokens": 128,
+      "encoding": "k4v4_l01",
+      "status": "SKIPPED_VRAM_SPILL",
+      "reason": "CUDA out of memory. Tried to allocate 16.00 GiB. GPU 0 has a total capacity of 14.74 GiB of which 9.11 GiB is free. Including non-PyTorch memory, this process has 5.63 GiB memory in use. Of the allocated memory 5.22 GiB is allocated by PyTo"
+    }
+  ],
+  "ppl_sweep": [
+    {
+      "seq_len": 512,
+      "eval_tokens": 255,
+      "encoding": "fp16",
+      "status": "ok",
+      "mean_nll": 2.352099,
+      "ppl": 10.507601,
+      "delta_ppl": 0.0,
+      "delta_ppl_pct": 0.0,
+      "mean_kl_div": 0.0,
+      "codec": {
+        "chunk_count": 1,
+        "dense_bytes": 58720256,
+        "wire_bytes": 58720448,
+        "compression_ratio": 1.0,
+        "magkv02_magic_ok": true,
+        "crc32c_hex": "3d9389fa",
+        "encode_ms": 101.6485,
+        "decode_ms": 6.765,
+        "backend": "fp16"
+      }
+    },
+    {
+      "seq_len": 512,
+      "eval_tokens": 255,
+      "encoding": "k8v4",
+      "status": "ok",
+      "mean_nll": 2.365039,
+      "ppl": 10.644458,
+      "delta_ppl": 0.136856,
+      "delta_ppl_pct": 1.3024,
+      "mean_kl_div": 0.001039,
+      "codec": {
+        "chunk_count": 1,
+        "dense_bytes": 58720256,
+        "wire_bytes": 25690304,
+        "compression_ratio": 2.2857,
+        "magkv02_magic_ok": true,
+        "crc32c_hex": "2d02bb57",
+        "encode_ms": 8.1553,
+        "decode_ms": 4.2276,
+        "backend": "triton"
+      }
+    },
+    {
+      "seq_len": 512,
+      "eval_tokens": 255,
+      "encoding": "k4v4_l01",
+      "status": "ok",
+      "mean_nll": 2.451206,
+      "ppl": 11.602336,
+      "delta_ppl": 1.094734,
+      "delta_ppl_pct": 10.4185,
+      "mean_kl_div": 0.030309,
+      "codec": {
+        "chunk_count": 1,
+        "dense_bytes": 58720256,
+        "wire_bytes": 16924864,
+        "compression_ratio": 3.4695,
+        "magkv02_magic_ok": true,
+        "crc32c_hex": "6a05f9c6",
+        "encode_ms": 5.7515,
+        "decode_ms": 3.4298,
+        "backend": "triton"
+      }
+    },
+    {
+      "seq_len": 2048,
+      "eval_tokens": 255,
+      "encoding": "fp16",
+      "status": "ok",
+      "mean_nll": 1.496526,
+      "ppl": 4.466148,
+      "delta_ppl": 0.0,
+      "delta_ppl_pct": 0.0,
+      "mean_kl_div": 0.0,
+      "codec": {
+        "chunk_count": 1,
+        "dense_bytes": 234881024,
+        "wire_bytes": 234881216,
+        "compression_ratio": 1.0,
+        "magkv02_magic_ok": true,
+        "crc32c_hex": "6b7aca41",
+        "encode_ms": 660.5137,
+        "decode_ms": 22.3277,
+        "backend": "fp16"
+      }
+    },
+    {
+      "seq_len": 2048,
+      "eval_tokens": 255,
+      "encoding": "k8v4",
+      "status": "ok",
+      "mean_nll": 1.495527,
+      "ppl": 4.461687,
+      "delta_ppl": -0.00446,
+      "delta_ppl_pct": -0.0999,
+      "mean_kl_div": 0.000719,
+      "codec": {
+        "chunk_count": 1,
+        "dense_bytes": 234881024,
+        "wire_bytes": 102760640,
+        "compression_ratio": 2.2857,
+        "magkv02_magic_ok": true,
+        "crc32c_hex": "419bb186",
+        "encode_ms": 32.9423,
+        "decode_ms": 13.4718,
+        "backend": "triton"
+      }
+    },
+    {
+      "seq_len": 2048,
+      "eval_tokens": 255,
+      "encoding": "k4v4_l01",
+      "status": "ok",
+      "mean_nll": 1.541127,
+      "ppl": 4.66985,
+      "delta_ppl": 0.203702,
+      "delta_ppl_pct": 4.561,
+      "mean_kl_div": 0.026648,
+      "codec": {
+        "chunk_count": 1,
+        "dense_bytes": 234881024,
+        "wire_bytes": 67698880,
+        "compression_ratio": 3.4695,
+        "magkv02_magic_ok": true,
+        "crc32c_hex": "f0ad0fc8",
+        "encode_ms": 23.654,
+        "decode_ms": 11.8799,
+        "backend": "triton"
+      }
+    },
+    {
+      "seq_len": 4096,
+      "eval_tokens": 255,
+      "encoding": "fp16",
+      "status": "ok",
+      "mean_nll": 1.145808,
+      "ppl": 3.14498,
+      "delta_ppl": 0.0,
+      "delta_ppl_pct": 0.0,
+      "mean_kl_div": 0.0,
+      "codec": {
+        "chunk_count": 2,
+        "dense_bytes": 469762048,
+        "wire_bytes": 469762432,
+        "compression_ratio": 1.0,
+        "magkv02_magic_ok": true,
+        "crc32c_hex": "de7d5d3d",
+        "chunk_crc32c_hexes": [
+          "de7d5d3d",
+          "d5ae81eb"
+        ],
+        "encode_ms": 1866.5933,
+        "decode_ms": 43.2746,
+        "backend": "fp16"
+      }
+    },
+    {
+      "seq_len": 4096,
+      "eval_tokens": 255,
+      "encoding": "k8v4",
+      "status": "ok",
+      "mean_nll": 1.146329,
+      "ppl": 3.14662,
+      "delta_ppl": 0.00164,
+      "delta_ppl_pct": 0.0521,
+      "mean_kl_div": 0.000468,
+      "codec": {
+        "chunk_count": 1,
+        "dense_bytes": 469762048,
+        "wire_bytes": 205521088,
+        "compression_ratio": 2.2857,
+        "magkv02_magic_ok": true,
+        "crc32c_hex": "52972178",
+        "encode_ms": 70.7146,
+        "decode_ms": 25.8926,
+        "backend": "triton"
+      }
+    },
+    {
+      "seq_len": 4096,
+      "eval_tokens": 255,
+      "encoding": "k4v4_l01",
+      "status": "ok",
+      "mean_nll": 1.197904,
+      "ppl": 3.313167,
+      "delta_ppl": 0.168187,
+      "delta_ppl_pct": 5.3478,
+      "mean_kl_div": 0.02464,
+      "codec": {
+        "chunk_count": 1,
+        "dense_bytes": 469762048,
+        "wire_bytes": 135397568,
+        "compression_ratio": 3.4695,
+        "magkv02_magic_ok": true,
+        "crc32c_hex": "56ff2549",
+        "encode_ms": 46.6219,
+        "decode_ms": 18.938,
+        "backend": "triton"
+      }
+    },
+    {
+      "seq_len": 8192,
+      "eval_tokens": 255,
+      "encoding": "fp16",
+      "status": "ok",
+      "mean_nll": 1.06949,
+      "ppl": 2.913892,
+      "delta_ppl": 0.0,
+      "delta_ppl_pct": 0.0,
+      "mean_kl_div": 0.0,
+      "codec": {
+        "chunk_count": 4,
+        "dense_bytes": 939524096,
+        "wire_bytes": 939524864,
+        "compression_ratio": 1.0,
+        "magkv02_magic_ok": true,
+        "crc32c_hex": "e4e94a03",
+        "chunk_crc32c_hexes": [
+          "e4e94a03",
+          "88d785ce",
+          "6b6b1e74",
+          "37902f11"
+        ],
+        "encode_ms": 7257.8134,
+        "decode_ms": 86.3122,
+        "backend": "fp16"
+      }
+    },
+    {
+      "seq_len": 8192,
+      "eval_tokens": 255,
+      "encoding": "k8v4",
+      "status": "ok",
+      "mean_nll": 1.075508,
+      "ppl": 2.931482,
+      "delta_ppl": 0.01759,
+      "delta_ppl_pct": 0.6037,
+      "mean_kl_div": 0.000447,
+      "codec": {
+        "chunk_count": 2,
+        "dense_bytes": 939524096,
+        "wire_bytes": 411042176,
+        "compression_ratio": 2.2857,
+        "magkv02_magic_ok": true,
+        "crc32c_hex": "099d64a9",
+        "chunk_crc32c_hexes": [
+          "099d64a9",
+          "5cf6deff"
+        ],
+        "encode_ms": 138.8345,
+        "decode_ms": 46.0492,
+        "backend": "triton"
+      }
+    },
+    {
+      "seq_len": 8192,
+      "eval_tokens": 255,
+      "encoding": "k4v4_l01",
+      "status": "ok",
+      "mean_nll": 1.1443,
+      "ppl": 3.140244,
+      "delta_ppl": 0.226352,
+      "delta_ppl_pct": 7.768,
+      "mean_kl_div": 0.036394,
+      "codec": {
+        "chunk_count": 2,
+        "dense_bytes": 939524096,
+        "wire_bytes": 270795136,
+        "compression_ratio": 3.4695,
+        "magkv02_magic_ok": true,
+        "crc32c_hex": "9bc8566c",
+        "chunk_crc32c_hexes": [
+          "9bc8566c",
+          "1ab483a3"
+        ],
+        "encode_ms": 113.5292,
+        "decode_ms": 35.765,
+        "backend": "triton"
+      }
+    }
+  ]
+}

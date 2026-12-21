@@ -1,0 +1,108 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="952" viewBox="0 0 960 952" font-family="ui-sans-serif, system-ui, -apple-system, sans-serif">
+<rect width="960" height="952" fill="#0f172a" rx="10"/>
+<text x="32" y="34" fill="#f8fafc" font-size="18" font-weight="700">Fabric V2.1 Stage 2 — Fresh N=10 Paired Deltas, 95% CIs &amp; Holm-Bonferroni</text>
+<text x="32" y="54" fill="#94a3b8" font-size="12">Positive % favors candidate vs baseline; thresholds: &gt;=3% throughput/latency, &gt;=5% energy</text>
+<rect x="400" y="82" width="440" height="820" fill="#1e293b" rx="6"/>
+<line x1="620.0" y1="86" x2="620.0" y2="898" stroke="#94a3b8" stroke-dasharray="4,3"/>
+<text x="620.0" y="914" fill="#94a3b8" font-size="10" text-anchor="middle">0% (no diff)</text>
+<text x="412" y="914" fill="#94a3b8" font-size="10">-110%</text>
+<text x="828" y="914" fill="#94a3b8" font-size="10" text-anchor="end">+110%</text>
+<text x="32" y="120" fill="#e2e8f0" font-size="11" font-weight="600">Short S=512 G=128: A-&gt;B K8V4 vs Single B</text>
+<text x="32" y="136" fill="#94a3b8" font-size="9.5">end_to_end_tok_s | p_holm=0.1934 | INCONCLUSIVE</text>
+<line x1="611.8" y1="118" x2="619.0" y2="118" stroke="#94a3b8" stroke-width="3"/>
+<line x1="611.8" y1="112" x2="611.8" y2="124" stroke="#94a3b8" stroke-width="2"/>
+<line x1="619.0" y1="112" x2="619.0" y2="124" stroke="#94a3b8" stroke-width="2"/>
+<circle cx="614.9" cy="118" r="4.5" fill="#94a3b8"/>
+<text x="850" y="122" fill="#94a3b8" font-size="10">-2.9%</text>
+<text x="32" y="178" fill="#e2e8f0" font-size="11" font-weight="600">Short S=512 G=128 TTFT: A-&gt;B K8V4 vs Single B</text>
+<text x="32" y="194" fill="#94a3b8" font-size="9.5">ttft_p50_ms | p_holm=0.0273 | REGRESSION_CONFIRMED</text>
+<line x1="426.4" y1="176" x2="436.1" y2="176" stroke="#f87171" stroke-width="3"/>
+<line x1="426.4" y1="170" x2="426.4" y2="182" stroke="#f87171" stroke-width="2"/>
+<line x1="436.1" y1="170" x2="436.1" y2="182" stroke="#f87171" stroke-width="2"/>
+<circle cx="431.2" cy="176" r="4.5" fill="#f87171"/>
+<text x="850" y="180" fill="#f87171" font-size="10">-107.4%</text>
+<text x="32" y="236" fill="#e2e8f0" font-size="11" font-weight="600">Short S=512 G=128 J/tok: A-&gt;B K8V4 vs Single B</text>
+<text x="32" y="252" fill="#94a3b8" font-size="9.5">energy_j_per_tok | p_holm=0.2324 | INCONCLUSIVE</text>
+<line x1="615.4" y1="234" x2="622.0" y2="234" stroke="#94a3b8" stroke-width="3"/>
+<line x1="615.4" y1="228" x2="615.4" y2="240" stroke="#94a3b8" stroke-width="2"/>
+<line x1="622.0" y1="228" x2="622.0" y2="240" stroke="#94a3b8" stroke-width="2"/>
+<circle cx="618.3" cy="234" r="4.5" fill="#94a3b8"/>
+<text x="850" y="238" fill="#94a3b8" font-size="10">-1.0%</text>
+<text x="32" y="294" fill="#e2e8f0" font-size="11" font-weight="600">Crossover S=4096 G=256: A-&gt;B K8V4 vs Single B</text>
+<text x="32" y="310" fill="#94a3b8" font-size="9.5">end_to_end_tok_s | p_holm=0.0273 | REGRESSION_CONFIRMED</text>
+<line x1="613.0" y1="292" x2="616.4" y2="292" stroke="#f87171" stroke-width="3"/>
+<line x1="613.0" y1="286" x2="613.0" y2="298" stroke="#f87171" stroke-width="2"/>
+<line x1="616.4" y1="286" x2="616.4" y2="298" stroke="#f87171" stroke-width="2"/>
+<circle cx="614.6" cy="292" r="4.5" fill="#f87171"/>
+<text x="850" y="296" fill="#f87171" font-size="10">-3.1%</text>
+<text x="32" y="352" fill="#e2e8f0" font-size="11" font-weight="600">Crossover S=4096 G=256 TTFT: A-&gt;B K8V4 vs Single B</text>
+<text x="32" y="368" fill="#94a3b8" font-size="9.5">ttft_p50_ms | p_holm=0.0273 | REGRESSION_CONFIRMED</text>
+<line x1="582.4" y1="350" x2="592.0" y2="350" stroke="#f87171" stroke-width="3"/>
+<line x1="582.4" y1="344" x2="582.4" y2="356" stroke="#f87171" stroke-width="2"/>
+<line x1="592.0" y1="344" x2="592.0" y2="356" stroke="#f87171" stroke-width="2"/>
+<circle cx="586.8" cy="350" r="4.5" fill="#f87171"/>
+<text x="850" y="354" fill="#f87171" font-size="10">-18.9%</text>
+<text x="32" y="410" fill="#e2e8f0" font-size="11" font-weight="600">Placement S=4096 G=256: A-&gt;B vs Reversed B-&gt;A</text>
+<text x="32" y="426" fill="#94a3b8" font-size="9.5">end_to_end_tok_s | p_holm=0.0273 | WIN_STAT_AND_PRACTICAL</text>
+<line x1="658.9" y1="408" x2="666.0" y2="408" stroke="#22c55e" stroke-width="3"/>
+<line x1="658.9" y1="402" x2="658.9" y2="414" stroke="#22c55e" stroke-width="2"/>
+<line x1="666.0" y1="402" x2="666.0" y2="414" stroke="#22c55e" stroke-width="2"/>
+<circle cx="662.4" cy="408" r="4.5" fill="#22c55e"/>
+<text x="850" y="412" fill="#22c55e" font-size="10">+24.1%</text>
+<text x="32" y="468" fill="#e2e8f0" font-size="11" font-weight="600">Crossover S=4096 G=256 J/tok: A-&gt;B K8V4 vs Single B</text>
+<text x="32" y="484" fill="#94a3b8" font-size="9.5">energy_j_per_tok | p_holm=0.0273 | REGRESSION_CONFIRMED</text>
+<line x1="599.0" y1="466" x2="603.7" y2="466" stroke="#f87171" stroke-width="3"/>
+<line x1="599.0" y1="460" x2="599.0" y2="472" stroke="#f87171" stroke-width="2"/>
+<line x1="603.7" y1="460" x2="603.7" y2="472" stroke="#f87171" stroke-width="2"/>
+<circle cx="601.3" cy="466" r="4.5" fill="#f87171"/>
+<text x="850" y="470" fill="#f87171" font-size="10">-10.6%</text>
+<text x="32" y="526" fill="#e2e8f0" font-size="11" font-weight="600">Long S=8192 G=128: A-&gt;B K8V4 vs Single B</text>
+<text x="32" y="542" fill="#94a3b8" font-size="9.5">end_to_end_tok_s | p_holm=0.0273 | WIN_STAT_MARGINAL</text>
+<line x1="621.4" y1="524" x2="623.4" y2="524" stroke="#eab308" stroke-width="3"/>
+<line x1="621.4" y1="518" x2="621.4" y2="530" stroke="#eab308" stroke-width="2"/>
+<line x1="623.4" y1="518" x2="623.4" y2="530" stroke="#eab308" stroke-width="2"/>
+<circle cx="622.4" cy="524" r="4.5" fill="#eab308"/>
+<text x="850" y="528" fill="#eab308" font-size="10">+1.4%</text>
+<text x="32" y="584" fill="#e2e8f0" font-size="11" font-weight="600">Long S=8192 G=128 TTFT: A-&gt;B K8V4 vs Single B</text>
+<text x="32" y="600" fill="#94a3b8" font-size="9.5">ttft_p50_ms | p_holm=0.0273 | REGRESSION_CONFIRMED</text>
+<line x1="611.8" y1="582" x2="616.5" y2="582" stroke="#f87171" stroke-width="3"/>
+<line x1="611.8" y1="576" x2="611.8" y2="588" stroke="#f87171" stroke-width="2"/>
+<line x1="616.5" y1="576" x2="616.5" y2="588" stroke="#f87171" stroke-width="2"/>
+<circle cx="614.4" cy="582" r="4.5" fill="#f87171"/>
+<text x="850" y="586" fill="#f87171" font-size="10">-3.2%</text>
+<text x="32" y="642" fill="#e2e8f0" font-size="11" font-weight="600">Long S=8192 G=128 J/tok: A-&gt;B K8V4 vs Single B</text>
+<text x="32" y="658" fill="#94a3b8" font-size="9.5">energy_j_per_tok | p_holm=0.0273 | REGRESSION_CONFIRMED</text>
+<line x1="580.0" y1="640" x2="582.9" y2="640" stroke="#f87171" stroke-width="3"/>
+<line x1="580.0" y1="634" x2="580.0" y2="646" stroke="#f87171" stroke-width="2"/>
+<line x1="582.9" y1="634" x2="582.9" y2="646" stroke="#f87171" stroke-width="2"/>
+<circle cx="581.3" cy="640" r="4.5" fill="#f87171"/>
+<text x="850" y="644" fill="#f87171" font-size="10">-22.0%</text>
+<text x="32" y="700" fill="#e2e8f0" font-size="11" font-weight="600">Conc S=2048 C=2: Pipelined vs Work-Cons</text>
+<text x="32" y="716" fill="#94a3b8" font-size="9.5">system_tok_s | p_holm=0.0273 | WIN_STAT_AND_PRACTICAL</text>
+<line x1="659.1" y1="698" x2="673.7" y2="698" stroke="#22c55e" stroke-width="3"/>
+<line x1="659.1" y1="692" x2="659.1" y2="704" stroke="#22c55e" stroke-width="2"/>
+<line x1="673.7" y1="692" x2="673.7" y2="704" stroke="#22c55e" stroke-width="2"/>
+<circle cx="666.0" cy="698" r="4.5" fill="#22c55e"/>
+<text x="850" y="702" fill="#22c55e" font-size="10">+26.1%</text>
+<text x="32" y="758" fill="#e2e8f0" font-size="11" font-weight="600">Conc S=2048 C=2: Pipelined vs Static 50/50</text>
+<text x="32" y="774" fill="#94a3b8" font-size="9.5">system_tok_s | p_holm=0.0273 | WIN_STAT_AND_PRACTICAL</text>
+<line x1="648.7" y1="756" x2="661.9" y2="756" stroke="#22c55e" stroke-width="3"/>
+<line x1="648.7" y1="750" x2="648.7" y2="762" stroke="#22c55e" stroke-width="2"/>
+<line x1="661.9" y1="750" x2="661.9" y2="762" stroke="#22c55e" stroke-width="2"/>
+<circle cx="655.0" cy="756" r="4.5" fill="#22c55e"/>
+<text x="850" y="760" fill="#22c55e" font-size="10">+19.9%</text>
+<text x="32" y="816" fill="#e2e8f0" font-size="11" font-weight="600">Conc S=2048 C=2 ITL p99: Pipelined vs Work-Cons</text>
+<text x="32" y="832" fill="#94a3b8" font-size="9.5">itl_p99_ms | p_holm=0.1934 | INCONCLUSIVE</text>
+<line x1="620.9" y1="814" x2="648.4" y2="814" stroke="#94a3b8" stroke-width="3"/>
+<line x1="620.9" y1="808" x2="620.9" y2="820" stroke="#94a3b8" stroke-width="2"/>
+<line x1="648.4" y1="808" x2="648.4" y2="820" stroke="#94a3b8" stroke-width="2"/>
+<circle cx="635.0" cy="814" r="4.5" fill="#94a3b8"/>
+<text x="850" y="818" fill="#94a3b8" font-size="10">+8.5%</text>
+<text x="32" y="874" fill="#e2e8f0" font-size="11" font-weight="600">Conc S=2048 C=2 J/tok: Pipelined vs Work-Cons</text>
+<text x="32" y="890" fill="#94a3b8" font-size="9.5">energy_j_per_tok | p_holm=0.0273 | WIN_STAT_AND_PRACTICAL</text>
+<line x1="687.4" y1="872" x2="696.1" y2="872" stroke="#22c55e" stroke-width="3"/>
+<line x1="687.4" y1="866" x2="687.4" y2="878" stroke="#22c55e" stroke-width="2"/>
+<line x1="696.1" y1="866" x2="696.1" y2="878" stroke="#22c55e" stroke-width="2"/>
+<circle cx="691.7" cy="872" r="4.5" fill="#22c55e"/>
+<text x="850" y="876" fill="#22c55e" font-size="10">+40.8%</text>
+</svg>

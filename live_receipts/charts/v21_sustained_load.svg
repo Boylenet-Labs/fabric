@@ -1,0 +1,157 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="920" height="438" viewBox="0 0 920 438" font-family="ui-sans-serif, system-ui, -apple-system, sans-serif">
+<rect width="920" height="410" fill="#0f172a" rx="10" />
+<text x="32" y="34" fill="#f8fafc" font-size="18" font-weight="700">Fabric V2.1 — 15-Min Sustained-Load Thermal &amp; Throughput Stability</text>
+<text x="32" y="54" fill="#94a3b8" font-size="12">1 Hz dual-GPU nvidia-smi telemetry; cooling to 68 C P8 between arms; emergency abort &gt;= 90 C</text>
+<rect x="56" y="94" width="400" height="130" fill="#1e293b" rx="6" />
+<text x="56" y="86" fill="#e2e8f0" font-size="12" font-weight="600">Rolling Throughput (tok/s)</text>
+<line x1="92" y1="204" x2="444" y2="204" stroke="#475569" />
+<text x="88" y="114" fill="#94a3b8" font-size="9" text-anchor="end">28</text>
+<text x="88" y="204" fill="#94a3b8" font-size="9" text-anchor="end">0</text>
+<polyline fill="none" stroke="#22c55e" stroke-width="2" points="92.0,113.3 117.1,113.3 142.3,135.9 167.4,151.1 192.6,158.6 217.7,158.6 242.9,158.6 268.0,158.6 293.1,166.2 318.3,166.2 343.4,158.6 368.6,166.2 393.7,158.6 418.9,166.2 444.0,158.6" />
+<circle cx="92.0" cy="113.3" r="2.6" fill="#22c55e" />
+<circle cx="117.1" cy="113.3" r="2.6" fill="#22c55e" />
+<circle cx="142.3" cy="135.9" r="2.6" fill="#22c55e" />
+<circle cx="167.4" cy="151.1" r="2.6" fill="#22c55e" />
+<circle cx="192.6" cy="158.6" r="2.6" fill="#22c55e" />
+<circle cx="217.7" cy="158.6" r="2.6" fill="#22c55e" />
+<circle cx="242.9" cy="158.6" r="2.6" fill="#22c55e" />
+<circle cx="268.0" cy="158.6" r="2.6" fill="#22c55e" />
+<circle cx="293.1" cy="166.2" r="2.6" fill="#22c55e" />
+<circle cx="318.3" cy="166.2" r="2.6" fill="#22c55e" />
+<circle cx="343.4" cy="158.6" r="2.6" fill="#22c55e" />
+<circle cx="368.6" cy="166.2" r="2.6" fill="#22c55e" />
+<circle cx="393.7" cy="158.6" r="2.6" fill="#22c55e" />
+<circle cx="418.9" cy="166.2" r="2.6" fill="#22c55e" />
+<circle cx="444.0" cy="158.6" r="2.6" fill="#22c55e" />
+<polyline fill="none" stroke="#38bdf8" stroke-width="2" points="92.0,113.3 117.1,113.3 142.3,113.3 167.4,113.3 192.6,113.3 217.7,120.8 242.9,128.4 268.0,135.9 293.1,128.4 318.3,135.9 343.4,135.9 368.6,128.4 393.7,143.5 418.9,128.4 444.0,135.9" />
+<circle cx="92.0" cy="113.3" r="2.6" fill="#38bdf8" />
+<circle cx="117.1" cy="113.3" r="2.6" fill="#38bdf8" />
+<circle cx="142.3" cy="113.3" r="2.6" fill="#38bdf8" />
+<circle cx="167.4" cy="113.3" r="2.6" fill="#38bdf8" />
+<circle cx="192.6" cy="113.3" r="2.6" fill="#38bdf8" />
+<circle cx="217.7" cy="120.8" r="2.6" fill="#38bdf8" />
+<circle cx="242.9" cy="128.4" r="2.6" fill="#38bdf8" />
+<circle cx="268.0" cy="135.9" r="2.6" fill="#38bdf8" />
+<circle cx="293.1" cy="128.4" r="2.6" fill="#38bdf8" />
+<circle cx="318.3" cy="135.9" r="2.6" fill="#38bdf8" />
+<circle cx="343.4" cy="135.9" r="2.6" fill="#38bdf8" />
+<circle cx="368.6" cy="128.4" r="2.6" fill="#38bdf8" />
+<circle cx="393.7" cy="143.5" r="2.6" fill="#38bdf8" />
+<circle cx="418.9" cy="128.4" r="2.6" fill="#38bdf8" />
+<circle cx="444.0" cy="135.9" r="2.6" fill="#38bdf8" />
+<rect x="488" y="94" width="400" height="130" fill="#1e293b" rx="6" />
+<text x="488" y="86" fill="#e2e8f0" font-size="12" font-weight="600">Node B Temperature (C)</text>
+<line x1="524" y1="204" x2="876" y2="204" stroke="#475569" />
+<text x="520" y="114" fill="#94a3b8" font-size="9" text-anchor="end">103</text>
+<text x="520" y="204" fill="#94a3b8" font-size="9" text-anchor="end">34</text>
+<polyline fill="none" stroke="#22c55e" stroke-width="2" points="524.0,146.9 549.1,141.1 574.3,138.3 599.4,135.4 624.6,134.0 649.7,132.6 674.9,132.6 700.0,132.6 725.1,131.1 750.3,132.6 775.4,132.6 800.6,132.6 825.7,132.6 850.9,132.6 876.0,132.6" />
+<circle cx="524.0" cy="146.9" r="2.6" fill="#22c55e" />
+<circle cx="549.1" cy="141.1" r="2.6" fill="#22c55e" />
+<circle cx="574.3" cy="138.3" r="2.6" fill="#22c55e" />
+<circle cx="599.4" cy="135.4" r="2.6" fill="#22c55e" />
+<circle cx="624.6" cy="134.0" r="2.6" fill="#22c55e" />
+<circle cx="649.7" cy="132.6" r="2.6" fill="#22c55e" />
+<circle cx="674.9" cy="132.6" r="2.6" fill="#22c55e" />
+<circle cx="700.0" cy="132.6" r="2.6" fill="#22c55e" />
+<circle cx="725.1" cy="131.1" r="2.6" fill="#22c55e" />
+<circle cx="750.3" cy="132.6" r="2.6" fill="#22c55e" />
+<circle cx="775.4" cy="132.6" r="2.6" fill="#22c55e" />
+<circle cx="800.6" cy="132.6" r="2.6" fill="#22c55e" />
+<circle cx="825.7" cy="132.6" r="2.6" fill="#22c55e" />
+<circle cx="850.9" cy="132.6" r="2.6" fill="#22c55e" />
+<circle cx="876.0" cy="132.6" r="2.6" fill="#22c55e" />
+<polyline fill="none" stroke="#38bdf8" stroke-width="2" points="524.0,142.6 549.1,141.1 574.3,139.7 599.4,138.3 624.6,138.3 649.7,136.9 674.9,135.4 700.0,134.0 725.1,134.0 750.3,134.0 775.4,134.0 800.6,134.0 825.7,134.0 850.9,134.0 876.0,134.0" />
+<circle cx="524.0" cy="142.6" r="2.6" fill="#38bdf8" />
+<circle cx="549.1" cy="141.1" r="2.6" fill="#38bdf8" />
+<circle cx="574.3" cy="139.7" r="2.6" fill="#38bdf8" />
+<circle cx="599.4" cy="138.3" r="2.6" fill="#38bdf8" />
+<circle cx="624.6" cy="138.3" r="2.6" fill="#38bdf8" />
+<circle cx="649.7" cy="136.9" r="2.6" fill="#38bdf8" />
+<circle cx="674.9" cy="135.4" r="2.6" fill="#38bdf8" />
+<circle cx="700.0" cy="134.0" r="2.6" fill="#38bdf8" />
+<circle cx="725.1" cy="134.0" r="2.6" fill="#38bdf8" />
+<circle cx="750.3" cy="134.0" r="2.6" fill="#38bdf8" />
+<circle cx="775.4" cy="134.0" r="2.6" fill="#38bdf8" />
+<circle cx="800.6" cy="134.0" r="2.6" fill="#38bdf8" />
+<circle cx="825.7" cy="134.0" r="2.6" fill="#38bdf8" />
+<circle cx="850.9" cy="134.0" r="2.6" fill="#38bdf8" />
+<circle cx="876.0" cy="134.0" r="2.6" fill="#38bdf8" />
+<rect x="56" y="256" width="400" height="120" fill="#1e293b" rx="6" />
+<text x="56" y="248" fill="#e2e8f0" font-size="12" font-weight="600">Node A SM Clock (MHz)</text>
+<line x1="92" y1="356" x2="444" y2="356" stroke="#475569" />
+<text x="88" y="276" fill="#94a3b8" font-size="9" text-anchor="end">1836</text>
+<text x="88" y="356" fill="#94a3b8" font-size="9" text-anchor="end">0</text>
+<polyline fill="none" stroke="#22c55e" stroke-width="2" points="92.0,294.8 117.1,327.7 142.3,341.6 167.4,356.0 192.6,356.0 217.7,356.0 242.9,356.0 268.0,356.0 293.1,356.0 318.3,356.0 343.4,356.0 368.6,356.0 393.7,356.0 418.9,356.0 444.0,356.0" />
+<circle cx="92.0" cy="294.8" r="2.6" fill="#22c55e" />
+<circle cx="117.1" cy="327.7" r="2.6" fill="#22c55e" />
+<circle cx="142.3" cy="341.6" r="2.6" fill="#22c55e" />
+<circle cx="167.4" cy="356.0" r="2.6" fill="#22c55e" />
+<circle cx="192.6" cy="356.0" r="2.6" fill="#22c55e" />
+<circle cx="217.7" cy="356.0" r="2.6" fill="#22c55e" />
+<circle cx="242.9" cy="356.0" r="2.6" fill="#22c55e" />
+<circle cx="268.0" cy="356.0" r="2.6" fill="#22c55e" />
+<circle cx="293.1" cy="356.0" r="2.6" fill="#22c55e" />
+<circle cx="318.3" cy="356.0" r="2.6" fill="#22c55e" />
+<circle cx="343.4" cy="356.0" r="2.6" fill="#22c55e" />
+<circle cx="368.6" cy="356.0" r="2.6" fill="#22c55e" />
+<circle cx="393.7" cy="356.0" r="2.6" fill="#22c55e" />
+<circle cx="418.9" cy="356.0" r="2.6" fill="#22c55e" />
+<circle cx="444.0" cy="356.0" r="2.6" fill="#22c55e" />
+<polyline fill="none" stroke="#38bdf8" stroke-width="2" points="92.0,321.3 117.1,321.4 142.3,321.2 167.4,321.9 192.6,326.4 217.7,340.0 242.9,341.6 268.0,341.6 293.1,341.6 318.3,341.6 343.4,341.6 368.6,341.6 393.7,341.6 418.9,341.6 444.0,341.6" />
+<circle cx="92.0" cy="321.3" r="2.6" fill="#38bdf8" />
+<circle cx="117.1" cy="321.4" r="2.6" fill="#38bdf8" />
+<circle cx="142.3" cy="321.2" r="2.6" fill="#38bdf8" />
+<circle cx="167.4" cy="321.9" r="2.6" fill="#38bdf8" />
+<circle cx="192.6" cy="326.4" r="2.6" fill="#38bdf8" />
+<circle cx="217.7" cy="340.0" r="2.6" fill="#38bdf8" />
+<circle cx="242.9" cy="341.6" r="2.6" fill="#38bdf8" />
+<circle cx="268.0" cy="341.6" r="2.6" fill="#38bdf8" />
+<circle cx="293.1" cy="341.6" r="2.6" fill="#38bdf8" />
+<circle cx="318.3" cy="341.6" r="2.6" fill="#38bdf8" />
+<circle cx="343.4" cy="341.6" r="2.6" fill="#38bdf8" />
+<circle cx="368.6" cy="341.6" r="2.6" fill="#38bdf8" />
+<circle cx="393.7" cy="341.6" r="2.6" fill="#38bdf8" />
+<circle cx="418.9" cy="341.6" r="2.6" fill="#38bdf8" />
+<circle cx="444.0" cy="341.6" r="2.6" fill="#38bdf8" />
+<rect x="488" y="256" width="400" height="120" fill="#1e293b" rx="6" />
+<text x="488" y="248" fill="#e2e8f0" font-size="12" font-weight="600">Node B SM Clock (MHz)</text>
+<line x1="524" y1="356" x2="876" y2="356" stroke="#475569" />
+<text x="520" y="276" fill="#94a3b8" font-size="9" text-anchor="end">1836</text>
+<text x="520" y="356" fill="#94a3b8" font-size="9" text-anchor="end">34</text>
+<polyline fill="none" stroke="#22c55e" stroke-width="2" points="524.0,312.7 549.1,321.1 574.3,325.0 599.4,330.4 624.6,334.8 649.7,336.8 674.9,337.0 700.0,337.6 725.1,338.3 750.3,338.0 775.4,338.1 800.6,338.0 825.7,337.5 850.9,338.2 876.0,337.9" />
+<circle cx="524.0" cy="312.7" r="2.6" fill="#22c55e" />
+<circle cx="549.1" cy="321.1" r="2.6" fill="#22c55e" />
+<circle cx="574.3" cy="325.0" r="2.6" fill="#22c55e" />
+<circle cx="599.4" cy="330.4" r="2.6" fill="#22c55e" />
+<circle cx="624.6" cy="334.8" r="2.6" fill="#22c55e" />
+<circle cx="649.7" cy="336.8" r="2.6" fill="#22c55e" />
+<circle cx="674.9" cy="337.0" r="2.6" fill="#22c55e" />
+<circle cx="700.0" cy="337.6" r="2.6" fill="#22c55e" />
+<circle cx="725.1" cy="338.3" r="2.6" fill="#22c55e" />
+<circle cx="750.3" cy="338.0" r="2.6" fill="#22c55e" />
+<circle cx="775.4" cy="338.1" r="2.6" fill="#22c55e" />
+<circle cx="800.6" cy="338.0" r="2.6" fill="#22c55e" />
+<circle cx="825.7" cy="337.5" r="2.6" fill="#22c55e" />
+<circle cx="850.9" cy="338.2" r="2.6" fill="#22c55e" />
+<circle cx="876.0" cy="337.9" r="2.6" fill="#22c55e" />
+<polyline fill="none" stroke="#38bdf8" stroke-width="2" points="524.0,309.2 549.1,317.2 574.3,321.0 599.4,321.5 624.6,323.1 649.7,326.1 674.9,326.5 700.0,326.5 725.1,333.4 750.3,330.2 775.4,332.9 800.6,330.5 825.7,335.3 850.9,332.2 876.0,331.5" />
+<circle cx="524.0" cy="309.2" r="2.6" fill="#38bdf8" />
+<circle cx="549.1" cy="317.2" r="2.6" fill="#38bdf8" />
+<circle cx="574.3" cy="321.0" r="2.6" fill="#38bdf8" />
+<circle cx="599.4" cy="321.5" r="2.6" fill="#38bdf8" />
+<circle cx="624.6" cy="323.1" r="2.6" fill="#38bdf8" />
+<circle cx="649.7" cy="326.1" r="2.6" fill="#38bdf8" />
+<circle cx="674.9" cy="326.5" r="2.6" fill="#38bdf8" />
+<circle cx="700.0" cy="326.5" r="2.6" fill="#38bdf8" />
+<circle cx="725.1" cy="333.4" r="2.6" fill="#38bdf8" />
+<circle cx="750.3" cy="330.2" r="2.6" fill="#38bdf8" />
+<circle cx="775.4" cy="332.9" r="2.6" fill="#38bdf8" />
+<circle cx="800.6" cy="330.5" r="2.6" fill="#38bdf8" />
+<circle cx="825.7" cy="335.3" r="2.6" fill="#38bdf8" />
+<circle cx="850.9" cy="332.2" r="2.6" fill="#38bdf8" />
+<circle cx="876.0" cy="331.5" r="2.6" fill="#38bdf8" />
+<rect x="56" y="390" width="12" height="10" fill="#22c55e" rx="2" />
+<text x="72" y="399" fill="#cbd5e1" font-size="11">dual_indep_work_conserving (S=2048, G=128, C=2)</text>
+<rect x="336" y="408.8" width="12" height="10" fill="#38bdf8" rx="2" />
+<text x="352" y="417.8" fill="#cbd5e1" font-size="11">pipelined_disagg_k8v4 (S=2048, G=128, C=2)</text>
+</svg>
