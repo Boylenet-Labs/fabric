@@ -374,3 +374,58 @@ def test_receipts_dir_end_to_end_and_render_smoke(tmp_path: Path) -> None:
     assert audit["all_valid_xml"] is True
     assert audit["post_total_overlaps"] == 0
     assert audit["post_total_oob"] == 0
+
+    # Verify standalone operating region map has no orphan asterisk in header.
+    op_map_txt = out_map.read_text(encoding="utf-8")
+    assert "`J/tok` (C vs B)*" not in op_map_txt
+
+
+def test_renderer_handles_null_combined_j_per_tok() -> None:
+    sustained_null = {
+        "duration_s_per_arm": 900,
+        "telemetry_hz": 1.0,
+        "emergency_abort_temp_c": 90.0,
+        "cooldown_between_arms_target_c": 68.0,
+        "arms": [
+            {
+                "arm_id": "dual_indep_work_conserving",
+                "arm_label": "dual_indep_work_conserving (S=2048, G=128, C=2)",
+                "emergency_abort": True,
+                "total_requests": 10,
+                "total_tokens": 1280,
+                "overall_tok_s": 1.42,
+                "overall_combined_j_per_tok": 4.5,
+                "min1_tok_s": 25.6,
+                "min_last_tok_s": 0.0,
+                "tok_s_decay_pct": -100.0,
+                "node_a_steady_temp_c": None,
+                "node_b_steady_temp_c": 80.0,
+                "node_a_sm_drift_pct": None,
+                "node_b_sm_drift_pct": -10.0,
+                "node_a_throttle": {"samples_count": 30, "sw_thermal_onset_s": 20.0},
+                "node_b_throttle": {"samples_count": 30, "sw_thermal_onset_s": None},
+                "node_a_pre_cool": {"pre_trial_temp_c": 60.0},
+                "minute_buckets": [
+                    {
+                        "minute": 1,
+                        "requests_completed": 5,
+                        "tokens_generated": 640,
+                        "tok_s": 10.67,
+                        "combined_j_per_tok": None,
+                    },
+                    {
+                        "minute": 7,
+                        "requests_completed": 0,
+                        "tokens_generated": 0,
+                        "tok_s": 0.0,
+                        "combined_j_per_tok": None,
+                    },
+                ],
+            }
+        ],
+    }
+    md = _RENDER._render_sustained_md(sustained_null, is_synthetic=False)
+    assert "| N/A |" in md
+    s2 = _RENDER.load_strict_json(_RECEIPTS_DIR / _RENDER.RECEIPT_FILENAMES["stage2"])
+    op4 = _RENDER.compute_op4_energy_and_scope(s2, sustained_null)
+    assert op4["sus_m12"] == {}

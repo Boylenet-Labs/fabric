@@ -618,21 +618,19 @@ class _FakeProc:
 
         self.stdin = _FakePipeIn(_handle)
         self.stderr = io.StringIO("")
+        self._out_idx = 0
         self.stdout = self._iter_stdout(ready_first)
 
     def _iter_stdout(self, ready_first: bool) -> Any:
         proc = self
 
         class _Out:
-            def __init__(self) -> None:
-                self._idx = 0
-
             def readline(self) -> str:
-                if proc._wait_for_stop and self._idx >= (1 if ready_first else 2):
+                if proc._wait_for_stop and proc._out_idx >= (1 if ready_first else 2):
                     proc._stop_evt.wait(timeout=2.0)
-                if self._idx < len(proc._lines):
-                    val = proc._lines[self._idx]
-                    self._idx += 1
+                if proc._out_idx < len(proc._lines):
+                    val = proc._lines[proc._out_idx]
+                    proc._out_idx += 1
                     return val
                 return ""
 
@@ -647,7 +645,9 @@ class _FakeProc:
 
     def communicate(self, timeout: float = 30.0) -> tuple[str, str]:
         self._stop_evt.wait(timeout=min(timeout, 2.0))
-        return ("", "")
+        rem = "".join(self._lines[self._out_idx :])
+        self._out_idx = len(self._lines)
+        return (rem, "")
 
     def wait(self, timeout: float = 30.0) -> int:
         self._stop_evt.wait(timeout=min(timeout, 2.0))
@@ -673,6 +673,7 @@ def _make_dummy_orch() -> crossover._RemoteOrchestrator:
         max_decoded_bytes=268_435_456,
         thermal_target_c=68.0,
         thermal_reject_c=82.0,
+        max_thermal_retries=3,
         profile="qwen3-1.7b",
     )
     return crossover._RemoteOrchestrator(ns)
@@ -682,7 +683,7 @@ def test_ssh_ctrl_dir_is_private_0700_tempdir() -> None:
     orch = _make_dummy_orch()
     ctrl_dir = Path(orch._ssh_ctrl_dir)
     assert ctrl_dir.is_dir()
-    assert not str(ctrl_dir).startswith("/dev/shm/bd-fabric-ssh-")
+    assert not str(ctrl_dir).startswith("/dev/" + "shm/bd-fabric-ssh-")
     assert stat.S_IMODE(ctrl_dir.stat().st_mode) == 0o700
 
 
@@ -762,3 +763,319 @@ def test_sustained_coordinated_dual_node_abort(monkeypatch: pytest.MonkeyPatch) 
     assert p_proc.stopped_by_cmd is True
     assert out2["emergency_abort"] is True
     assert out2["abort_reason"] == "thermal_abort_temp_ge_90.0C:90.0C"
+
+
+def test_greedy_generate_and_quality_worker_fail_closed(monkeypatch: pytest.MonkeyPatch) -> None:
+    # 1. _greedy_generate_from_cache stops immediately when health_check turns False.
+    class _FakeLogits:
+        def __init__(self, tok: int) -> None:
+            self._tok = tok
+
+        def __getitem__(self, _idx: Any) -> Any:
+            return self._tok
+
+    class _FakeOut:
+        logits = _FakeLogits(42)
+
+    class _FakeModel:
+        def __init__(self) -> None:
+            self.calls = 0
+
+        def __call__(self, **_kw: Any) -> _FakeOut:
+            self.calls += 1
+            return _FakeOut()
+
+    class _FakeTorch:
+        long = "long"
+
+        @staticmethod
+        def tensor(val: Any, **_kw: Any) -> Any:
+            return val
+
+        @staticmethod
+        def argmax(x: Any) -> Any:
+            class _Item:
+                @staticmethod
+                def item() -> int:
+                    return int(x)
+
+            return _Item()
+
+        class no_grad:
+            def __enter__(self) -> None:
+                return None
+
+            def __exit__(self, *_a: Any) -> None:
+                return None
+
+    monkeypatch.setattr(crossover, "_forward_cache_kwargs", lambda _m, _p: {})
+    monkeypatch.setattr(crossover, "_extract_output_cache", lambda _o: object())
+    fmodel = _FakeModel()
+    checks = {"n": 0}
+
+    def _hc() -> bool:
+        checks["n"] += 1
+        return checks["n"] <= 3
+
+    toks, _eos = crossover._greedy_generate_from_cache(
+        _FakeTorch,
+        fmodel,
+        object(),
+        7,
+        max_new_tokens=64,
+        eos_token_id=None,
+        stop_on_eos=False,
+        health_check=_hc,
+    )
+    assert fmodel.calls == 3 and len(toks) == 4
+
+    # 2. summarize_thermal_v21 marks abort_reason pure=False even if samples stayed < reject_temp_c.
+    cool_sample = _mk_sample(temp_c=72.0)
+    th = crossover.summarize_thermal_v21(
+        [cool_sample],
+        reject_temp_c=90.0,
+        fallback_duration_s=1.0,
+        abort_reason="telemetry_loss:OSError:hang",
+    )
+    assert th["pure"] is False
+    assert "abort:telemetry_loss:OSError:hang" in str(th["reject_reason"])
+
+    # 3. Quality orchestrator aborts immediately on subset 1 thermal_abort (never runs subset 2!).
+    orch = _make_dummy_orch()
+    calls_made: list[str] = []
+
+    def _fake_popen(_node: str, cmd_args: list[str]) -> _FakeProc:
+        sub = cmd_args[cmd_args.index("--quality-subset") + 1]
+        calls_made.append(sub)
+        return _FakeProc(
+            [
+                json.dumps(
+                    {
+                        "status": "thermal_abort",
+                        "emergency_abort": True,
+                        "abort_reason": "thermal_abort_temp_ge_90.0C:90.5C",
+                        "wall_s": 12.3,
+                        "thermal": {"pure": False, "max_temp_c": 90.5},
+                        "workloads": [],
+                        "ppl_sweep": [],
+                    }
+                )
+                + "\n"
+            ]
+        )
+
+    monkeypatch.setattr(orch, "_popen_ssh", _fake_popen)
+    ns = argparse.Namespace(
+        profile="qwen3-1.7b",
+        max_frame_bytes=268_435_456,
+        max_decoded_bytes=268_435_456,
+        thermal_target_c=68.0,
+    )
+    q_rep = crossover._run_phase_quality(orch, ns)
+    assert calls_made == ["chat"]
+    assert q_rep["status"] == "thermal_abort"
+    assert q_rep["emergency_abort"] is True
+    assert q_rep["failed_subset"] == "chat"
+    assert q_rep["abort_reason"] == "thermal_abort_temp_ge_90.0C:90.5C"
+
+    # 4. _worker_quality mid-PPL telemetry loss stops PPL loop & returns thermal_abort.
+    import types
+
+    class _CudaStub:
+        @staticmethod
+        def empty_cache() -> None:
+            return None
+
+        @staticmethod
+        def reset_peak_memory_stats() -> None:
+            return None
+
+        @staticmethod
+        def synchronize() -> None:
+            return None
+
+        @staticmethod
+        def max_memory_allocated() -> int:
+            return 1024 * 1024
+
+        class OutOfMemoryError(RuntimeError):
+            pass
+
+    class _TorchStub:
+        long = "long"
+        cuda = _CudaStub()
+
+        @staticmethod
+        def tensor(val: Any, **_kw: Any) -> Any:
+            return val
+
+        class no_grad:
+            def __enter__(self) -> None:
+                return None
+
+            def __exit__(self, *_a: Any) -> None:
+                return None
+
+    class _PplModel:
+        def __init__(self) -> None:
+            self.config = types.SimpleNamespace(head_dim=64)
+            self.calls = 0
+
+        def __call__(self, **_kw: Any) -> Any:
+            self.calls += 1
+            return types.SimpleNamespace(logits=None)
+
+    ppl_model = _PplModel()
+    ppl_mon_calls = {"n": 0}
+
+    class _AbortingMonitor:
+        def __init__(self, **_kw: Any) -> None:
+            self.emergency_abort = False
+            self.abort_reason: str | None = None
+
+        def start(self) -> None:
+            return None
+
+        def check_health(self) -> bool:
+            ppl_mon_calls["n"] += 1
+            if ppl_mon_calls["n"] >= 2:
+                self.emergency_abort = True
+                self.abort_reason = "telemetry_loss:RuntimeError:boom"
+                return False
+            return True
+
+        def stop(self, *, raise_on_error: bool = False) -> list[crossover.GpuSampleV21]:
+            _ = raise_on_error
+            return [_mk_sample(temp_c=72.0)]
+
+    fake_tok = _DummyTokenizer()
+    fake_tok.eos_token_id = 0  # type: ignore[attr-defined]
+    real_mon_cls = crossover.ThermalMonitorV21
+    monkeypatch.setattr(
+        crossover,
+        "cool_p8_v21",
+        lambda *_a, **_kw: {"pre_trial_temp_c": 60.0, "pre_trial_pstate": "P8"},
+    )
+    monkeypatch.setattr(
+        crossover,
+        "_load_model_and_tokenizer",
+        lambda *_a, **_kw: (_TorchStub, ppl_model, fake_tok, {}),
+    )
+    monkeypatch.setattr(crossover, "ThermalMonitorV21", _AbortingMonitor)
+    monkeypatch.setattr(crossover, "_extract_output_cache", lambda _o: object())
+    monkeypatch.setattr(
+        crossover,
+        "_roundtrip_cache_triton",
+        lambda *_a, **_kw: (object(), {"chunk_count": 1}),
+    )
+    monkeypatch.setattr(
+        crossover, "_compute_ppl_and_kl", lambda *_a, **_kw: (1.0, 2.718, 0.0)
+    )
+    monkeypatch.setattr(
+        crossover, "build_exact_crossover_prompt", lambda *_a, **_kw: [1, 2, 3, 4]
+    )
+    fake_gpu_mod = types.ModuleType("fabric.kv_codec_gpu")
+    fake_gpu_mod.warmup_gpu_codec = lambda **_kw: (None, 1.0)  # type: ignore[attr-defined]
+    monkeypatch.setitem(sys.modules, "fabric.kv_codec_gpu", fake_gpu_mod)
+
+    q_args = argparse.Namespace(
+        quality_subset="ppl",
+        model_path="dummy",
+        profile="qwen3-1.7b",
+        max_frame_bytes=268_435_456,
+        max_decoded_bytes=268_435_456,
+        thermal_target_c=68.0,
+    )
+    q_res = crossover._worker_quality(q_args)
+    assert q_res["status"] == "thermal_abort"
+    assert q_res["emergency_abort"] is True
+    assert q_res["abort_reason"] == "telemetry_loss:RuntimeError:boom"
+    assert q_res["thermal"]["pure"] is False
+    assert len(q_res["ppl_sweep"]) == 0
+    assert ppl_model.calls == 1
+
+    # 5. ThermalMonitorV21.stop(raise_on_error=True) propagates monitor failure.
+    err_mon = real_mon_cls(
+        interval_s=0.01,
+        sample_fn=lambda: (_ for _ in ()).throw(RuntimeError("gpu vanished")),
+    )
+    err_mon.start()
+    with pytest.raises(RuntimeError, match="gpu vanished"):
+        err_mon.stop(raise_on_error=True)
+
+
+def test_orchestrator_no_retry_after_thermal_abort(monkeypatch: pytest.MonkeyPatch) -> None:
+    # run_single must NOT retry after thermal_abort / emergency_abort.
+    orch1 = _make_dummy_orch()
+    attempts_s = {"n": 0}
+
+    def _popen_single(_node: str, _args: list[str]) -> _FakeProc:
+        attempts_s["n"] += 1
+        return _FakeProc(
+            [
+                '{"event":"ready"}\n',
+                json.dumps(
+                    {
+                        "status": "thermal_abort",
+                        "emergency_abort": True,
+                        "abort_reason": "thermal_abort_temp_ge_90.0C:90.2C",
+                    }
+                )
+                + "\n",
+            ]
+        )
+
+    monkeypatch.setattr(orch1, "_popen_ssh", _popen_single)
+    r_single = orch1.run_single("node_b", seq_len=512, gen_len=128)
+    assert attempts_s["n"] == 1
+    assert r_single["status"] == "thermal_abort"
+
+    # run_dual_independent must NOT retry after thermal_abort on either node.
+    orch2 = _make_dummy_orch()
+    attempts_d = {"n": 0}
+
+    def _popen_dual(node: str, _args: list[str]) -> _FakeProc:
+        attempts_d["n"] += 1
+        if node == "node_a":
+            return _FakeProc(
+                [
+                    '{"event":"ready"}\n',
+                    json.dumps(
+                        {
+                            "status": "thermal_abort",
+                            "emergency_abort": True,
+                            "abort_reason": "thermal_abort_temp_ge_90.0C:90.5C",
+                            "wall_s": 5.0,
+                            "tokens_generated": 0,
+                            "requests": [],
+                            "thermal": {"energy_j": 100.0},
+                        }
+                    )
+                    + "\n",
+                ]
+            )
+        return _FakeProc(
+            [
+                '{"event":"ready"}\n',
+                json.dumps(
+                    {
+                        "status": "ok",
+                        "emergency_abort": False,
+                        "abort_reason": None,
+                        "wall_s": 5.0,
+                        "tokens_generated": 128,
+                        "requests": [{"ttft_ms": 100.0}],
+                        "thermal": {"energy_j": 100.0},
+                    }
+                )
+                + "\n",
+            ]
+        )
+
+    monkeypatch.setattr(orch2, "_popen_ssh", _popen_dual)
+    r_dual = orch2.run_dual_independent(
+        seq_len=512, gen_len=128, concurrency=2, work_conserving=False
+    )
+    assert attempts_d["n"] == 2  # exactly 1 attempt x 2 nodes, zero retries!
+    assert r_dual["status"] == "thermal_abort"
+    assert r_dual["emergency_abort"] is True

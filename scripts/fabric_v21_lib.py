@@ -1604,7 +1604,7 @@ def _is_valid_bucket_metric(arm: dict[str, Any], bucket: dict[str, Any], key: st
 def render_sustained_load_svg(sustained_report: dict[str, Any]) -> str:
     """Render SVG showing minute-by-minute throughput, GPU temp, and SM clocks over 15-min runs."""
     arms = sustained_report.get("arms", [])
-    width, height = 920, 440
+    width, height = 980, 440
     lines = _svg_header(
         width,
         height,
@@ -1618,17 +1618,17 @@ def render_sustained_load_svg(sustained_report: dict[str, Any]) -> str:
     # Dedicated legend strip cleanly above all plot panels (no overlap with data lines).
     for ai, a in enumerate(arms):
         col = colors[ai % len(colors)]
-        lx = 56 + ai * 440
+        lx = 56 + ai * 460
         lines.append(f'<rect x="{lx}" y="68" width="12" height="10" fill="{col}" rx="2"/>')
         lines.append(
             f'<text x="{lx + 16}" y="77" fill="#cbd5e1" '
             f'font-size="11">{html.escape(str(a.get("arm_label", a.get("arm_id", ""))))}</text>'
         )
     panels = (
-        (56, 112, 400, 130, "Rolling Throughput (tok/s)", "tok_s", 1.0),
-        (488, 112, 400, 130, "Node B Temperature (C)", "node_b_max_temp_c", 95.0),
-        (56, 276, 400, 128, "Node A SM Clock (MHz)", "node_a_mean_sm_mhz", 1700.0),
-        (488, 276, 400, 128, "Node B SM Clock (MHz)", "node_b_mean_sm_mhz", 1700.0),
+        (56, 112, 424, 130, "Rolling Throughput (tok/s)", "tok_s", 1.0),
+        (512, 112, 424, 130, "Node B Temperature (C)", "node_b_max_temp_c", 95.0),
+        (56, 276, 424, 128, "Node A SM Clock (MHz)", "node_a_mean_sm_mhz", 1700.0),
+        (512, 276, 424, 128, "Node B SM Clock (MHz)", "node_b_mean_sm_mhz", 1700.0),
     )
     # Locate abort marker if any arm hit emergency abort on Node A.
     abort_min: float | None = None
@@ -1638,7 +1638,7 @@ def render_sustained_load_svg(sustained_report: dict[str, Any]) -> str:
             sc = int(a.get("node_a_throttle", {}).get("samples_count", 0))
             if sc > 0:
                 abort_s = sc
-                abort_min = 1.0 + (sc / 60.0)
+                abort_min = max(1.0, sc / 60.0)
                 break
     for px, py, pw, ph, title, key, floor_max in panels:
         lines.append(f'<rect x="{px}" y="{py}" width="{pw}" height="{ph}" fill="#1e293b" rx="6"/>')
@@ -1676,8 +1676,9 @@ def render_sustained_load_svg(sustained_report: dict[str, Any]) -> str:
                 f'<line x1="{ax:.1f}" y1="{by0 - oh}" x2="{ax:.1f}" y2="{by0}" '
                 f'stroke="#f87171" stroke-width="1.5" stroke-dasharray="4,3"/>'
             )
+            label_y = by0 - oh * (0.28 if key == "tok_s" else 0.78)
             lines.append(
-                f'<text x="{ax + 4:.1f}" y="{by0 - oh + 10}" fill="#f87171" '
+                f'<text x="{ax + 5:.1f}" y="{label_y:.1f}" fill="#f87171" '
                 f'font-size="8.5">Node A 90C abort (t={abort_s}s)</text>'
             )
         for ai, a in enumerate(arms):

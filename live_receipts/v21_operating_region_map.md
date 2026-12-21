@@ -1,6 +1,6 @@
 **Fresh N=10 paired confirmation** (`holm_bonferroni`, `alpha=0.05`, `0` pooled Stage 1 trials, max Holm diff `0.00e+00`, max Wilcoxon diff `0.00e+00`): `WIN_STAT_AND_PRACTICAL=4`, `WIN_STAT_MARGINAL=1`, `INCONCLUSIVE=3`, `REGRESSION_CONFIRMED=6`.
 
-| Comparison | Metric | Cand Med | Base Med | Mean Delta (95% Boot CI) | Signed % (Thresh) | Raw `p` / `p_holm` | `J/tok` (C vs B)* | Verdict | Interpretation |
+| Comparison | Metric | Cand Med | Base Med | Mean Delta (95% Boot CI) | Signed % (Thresh) | Raw `p` / `p_holm` | `J/tok` (C vs B) | Verdict | Interpretation |
 | --- | --- | ---: | ---: | --- | ---: | --- | --- | --- | --- |
 | `op1_e2e_ab_vs_single_b` (Short S=512 G=128: A->B K8V4 vs Single B) | `end_to_end_tok_s` | `18.280` | `18.888` | `-0.543` `[-0.882, -0.112]` | `-2.88%` (`3%`) | `0.0645` / `0.1934` | `3.12` vs `3.07` | **`INCONCLUSIVE`** | Inconclusive (insufficient evidence at N=10; NOT confirmed regression) |
 | `op1_ttft_ab_vs_single_b` (Short S=512 G=128 TTFT: A->B K8V4 vs Single B) | `ttft_p50_ms` | `410.092` | `197.522` | `+211.712` `[+206.177, +217.103]` | `-107.36%` (`3%`) | `0.0020` / `0.0273` | `3.12` vs `3.07` | **`REGRESSION_CONFIRMED`** | Confirmed regression (95% CI strictly worse) |

@@ -231,11 +231,15 @@ def summarize_thermal_v21(
     reject_temp_c: float = THERMAL_REJECT_C,
     tokens_generated: int = 0,
     fallback_duration_s: float = 0.0,
+    abort_reason: str | None = None,
 ) -> dict[str, Any]:
     if not samples:
+        reason = f"missing_thermal_samples;{abort_reason}" if abort_reason else (
+            "missing_thermal_samples"
+        )
         return {
             "pure": False,
-            "reject_reason": "missing_thermal_samples",
+            "reject_reason": reason,
             "max_temp_c": 0.0,
             "mean_temp_c": 0.0,
             "mean_sm_mhz": 0.0,
@@ -271,6 +275,8 @@ def summarize_thermal_v21(
         reasons.append(f"throttle_mask=0x{mask_or:x}")
     if max_temp >= reject_temp_c:
         reasons.append(f"max_temp_c={max_temp:.1f}>={reject_temp_c:.1f}")
+    if abort_reason:
+        reasons.append(f"abort:{abort_reason}")
     return {
         "pure": len(reasons) == 0,
         "reject_reason": ";".join(reasons) if reasons else None,
@@ -394,10 +400,12 @@ class ThermalMonitorV21:
         self._thread = threading.Thread(target=self._run, daemon=True)
         self._thread.start()
 
-    def stop(self) -> list[GpuSampleV21]:
+    def stop(self, *, raise_on_error: bool = False) -> list[GpuSampleV21]:
         self._stop.set()
         if self._thread is not None:
             self._thread.join(timeout=5.0)
+        if raise_on_error and self._error is not None:
+            raise RuntimeError(f"thermal monitor error: {self._error}") from self._error
         return list(self._samples)
 
 
@@ -713,6 +721,7 @@ def _greedy_generate_from_cache(
     max_new_tokens: int,
     eos_token_id: int | None,
     stop_on_eos: bool = True,
+    health_check: Callable[[], bool] | None = None,
 ) -> tuple[list[int], int | None]:
     tokens = [first_tok]
     eos_idx: int | None = 0 if (eos_token_id is not None and first_tok == eos_token_id) else None
@@ -722,6 +731,8 @@ def _greedy_generate_from_cache(
     past = cache_obj
     with torch.no_grad():
         for step in range(1, max_new_tokens):
+            if health_check is not None and not health_check():
+                break
             out = model(
                 input_ids=cur,
                 use_cache=True,
@@ -915,9 +926,12 @@ def _worker_quality(args: argparse.Namespace) -> dict[str, Any]:
                         max_new_tokens=max_gen,
                         eos_token_id=eos_id,
                         stop_on_eos=stop_eos,
+                        health_check=mon.check_health,
                     )
                     del rt_cache
                     torch.cuda.empty_cache()
+                    if not mon.check_health():
+                        break
                 except torch.cuda.OutOfMemoryError as exc:
                     torch.cuda.empty_cache()
                     workload_rows.append(
@@ -985,6 +999,8 @@ def _worker_quality(args: argparse.Namespace) -> dict[str, Any]:
         eval_ids = [int(t) for t in tokenizer.encode(held_out_text, add_special_tokens=False)[:256]]
         ppl_lens = (512, 2048, 4096, 8192) if subset in ("all", "ppl") else ()
         for s_ctx in ppl_lens:
+            if not mon.check_health():
+                break
             ctx_ids = build_exact_crossover_prompt(tokenizer, s_ctx, request_idx=77, style="chat")
             try:
                 inp = torch.tensor([ctx_ids], dtype=torch.long, device="cuda")
@@ -1008,6 +1024,8 @@ def _worker_quality(args: argparse.Namespace) -> dict[str, Any]:
             ref_lp = None
             ref_ppl = 1.0
             for enc in encodings:
+                if not mon.check_health():
+                    break
                 rt_cache, rt_meta = _roundtrip_cache_triton(
                     torch,
                     base_cache,
@@ -1054,7 +1072,12 @@ def _worker_quality(args: argparse.Namespace) -> dict[str, Any]:
     wall_s = max(0.0, time.monotonic() - t0)
     thermal = {
         **pre_cool,
-        **summarize_thermal_v21(samples, reject_temp_c=95.0, fallback_duration_s=wall_s),
+        **summarize_thermal_v21(
+            samples,
+            reject_temp_c=SUSTAINED_ABORT_TEMP_C,
+            fallback_duration_s=wall_s,
+            abort_reason=mon.abort_reason,
+        ),
     }
     return {
         "schema": "fabric.v21.quality_ppl.v1",
@@ -2141,7 +2164,10 @@ class _RemoteOrchestrator:
                 raise RuntimeError(f"single worker exit {proc.returncode} on {node}: {err}")
             res = _read_final_json_line(out)
             res["attempt"] = attempt
-            if res.get("status") in ("ok", STATUS_VRAM_SPILL):
+            if (
+                res.get("status") in ("ok", STATUS_VRAM_SPILL, "thermal_abort")
+                or res.get("emergency_abort")
+            ):
                 return res
         return res
 
@@ -2504,9 +2530,20 @@ class _RemoteOrchestrator:
             all_p50 = [float(r.get("itl_p50_ms", 0.0)) for r in results_ab.values()]
             all_p95 = [float(r.get("itl_p95_ms", 0.0)) for r in results_ab.values()]
             all_p99 = [float(r.get("itl_p99_ms", 0.0)) for r in results_ab.values()]
-            pure = all(r.get("status") == "ok" for r in results_ab.values())
+            any_abort = any(
+                bool(r.get("emergency_abort")) or r.get("status") == "thermal_abort"
+                for r in results_ab.values()
+            )
+            abort_reason = next(
+                (r.get("abort_reason") for r in results_ab.values() if r.get("abort_reason")),
+                None,
+            )
+            pure = (not any_abort) and all(r.get("status") == "ok" for r in results_ab.values())
+            dual_status = "thermal_abort" if any_abort else ("ok" if pure else "thermal_rejected")
             result_dict: dict[str, Any] = {
-                "status": "ok" if pure else "thermal_rejected",
+                "status": dual_status,
+                "emergency_abort": any_abort,
+                "abort_reason": abort_reason,
                 "attempt": attempt,
                 "seq_len": seq_len,
                 "gen_len": gen_len,
@@ -2525,7 +2562,7 @@ class _RemoteOrchestrator:
                 "node_b_reqs": len(results_ab.get("node_b", {}).get("requests", [])),
                 "nodes": results_ab,
             }
-            if pure:
+            if pure or any_abort:
                 return result_dict
         return result_dict
 
@@ -2591,7 +2628,7 @@ class _RemoteOrchestrator:
                 abort_evt.set()
                 for peer_pr in procs.values():
                     if peer_pr.stdin is not None:
-                        with contextlib.suppress(BrokenPipeError, OSError):
+                        with contextlib.suppress(BrokenPipeError, OSError, ValueError):
                             peer_pr.stdin.write(json.dumps({"cmd": "stop"}) + "\n")
                             peer_pr.stdin.flush()
 
@@ -3669,6 +3706,86 @@ def build_parser() -> argparse.ArgumentParser:
     return p
 
 
+def _run_phase_quality(orch: _RemoteOrchestrator, args: argparse.Namespace) -> dict[str, Any]:
+    """Run quality/PPL subsets sequentially, failing closed immediately on any abort/non-ok."""
+    subsets = (
+        "chat",
+        "coding",
+        "reasoning",
+        "summarization",
+        "retrieval_short",
+        "retrieval_long",
+        "ppl",
+    )
+    all_wl: list[dict[str, Any]] = []
+    all_ppl: list[dict[str, Any]] = []
+    sub_thermals: list[dict[str, Any]] = []
+    completed_subsets: list[str] = []
+    total_wall = 0.0
+    final_status = "ok"
+    emergency_abort = False
+    abort_reason: str | None = None
+    failed_subset: str | None = None
+    for sub in subsets:
+        print(f"[ORCH] quality subset={sub}...", flush=True)
+        proc = orch._popen_ssh(
+            "node_a",
+            [
+                "--worker-mode",
+                "quality",
+                "--quality-subset",
+                sub,
+                "--model-path",
+                orch.nodes["node_a"]["model"],
+                "--profile",
+                args.profile,
+                "--max-frame-bytes",
+                str(args.max_frame_bytes),
+                "--max-decoded-bytes",
+                str(args.max_decoded_bytes),
+                "--thermal-target-c",
+                str(args.thermal_target_c),
+            ],
+        )
+        out, err = proc.communicate(timeout=900)
+        if err:
+            print(err, file=sys.stderr, end="", flush=True)
+        if proc.returncode != 0:
+            raise RuntimeError(f"quality subset={sub} failed ({proc.returncode}): {err}")
+        part = _read_final_json_line(out)
+        all_wl.extend(part.get("workloads", []))
+        all_ppl.extend(part.get("ppl_sweep", []))
+        sub_thermals.append({"subset": sub, "thermal": part.get("thermal")})
+        total_wall += float(part.get("wall_s", 0.0))
+        part_status = str(part.get("status", "error"))
+        part_abort = bool(part.get("emergency_abort", False))
+        if part_abort or part_status != "ok":
+            final_status = "thermal_abort" if part_abort else part_status
+            emergency_abort = part_abort
+            abort_reason = part.get("abort_reason")
+            failed_subset = sub
+            break
+        completed_subsets.append(sub)
+    return {
+        "schema": "fabric.v21.quality_ppl.v1",
+        "status": final_status,
+        "emergency_abort": emergency_abort,
+        "abort_reason": abort_reason,
+        "failed_subset": failed_subset,
+        "completed_subsets": completed_subsets,
+        "model_profile": args.profile,
+        "dtype": "fp16",
+        "chat_template_enable_thinking": False,
+        "codec_backend": "triton",
+        "max_frame_bytes": args.max_frame_bytes,
+        "max_decoded_bytes": args.max_decoded_bytes,
+        "wall_s": round(total_wall, 3),
+        "thermal_per_subset": sub_thermals,
+        "workloads": all_wl,
+        "ppl_sweep": all_ppl,
+    }
+
+
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     if args.max_frame_bytes > DEFAULT_MAX_FRAME_BYTES:
@@ -3725,64 +3842,7 @@ def main(argv: list[str] | None = None) -> int:
 
     orch = _RemoteOrchestrator(args)
     if args.phase == "quality":
-        subsets = (
-            "chat",
-            "coding",
-            "reasoning",
-            "summarization",
-            "retrieval_short",
-            "retrieval_long",
-            "ppl",
-        )
-        all_wl: list[dict[str, Any]] = []
-        all_ppl: list[dict[str, Any]] = []
-        sub_thermals: list[dict[str, Any]] = []
-        total_wall = 0.0
-        for sub in subsets:
-            print(f"[ORCH] quality subset={sub}...", flush=True)
-            proc = orch._popen_ssh(
-                "node_a",
-                [
-                    "--worker-mode",
-                    "quality",
-                    "--quality-subset",
-                    sub,
-                    "--model-path",
-                    orch.nodes["node_a"]["model"],
-                    "--profile",
-                    args.profile,
-                    "--max-frame-bytes",
-                    str(args.max_frame_bytes),
-                    "--max-decoded-bytes",
-                    str(args.max_decoded_bytes),
-                    "--thermal-target-c",
-                    str(args.thermal_target_c),
-                ],
-            )
-            out, err = proc.communicate(timeout=900)
-            if err:
-                print(err, file=sys.stderr, end="", flush=True)
-            if proc.returncode != 0:
-                raise RuntimeError(f"quality subset={sub} failed ({proc.returncode}): {err}")
-            part = _read_final_json_line(out)
-            all_wl.extend(part.get("workloads", []))
-            all_ppl.extend(part.get("ppl_sweep", []))
-            sub_thermals.append({"subset": sub, "thermal": part.get("thermal")})
-            total_wall += float(part.get("wall_s", 0.0))
-        report = {
-            "schema": "fabric.v21.quality_ppl.v1",
-            "status": "ok",
-            "model_profile": args.profile,
-            "dtype": "fp16",
-            "chat_template_enable_thinking": False,
-            "codec_backend": "triton",
-            "max_frame_bytes": args.max_frame_bytes,
-            "max_decoded_bytes": args.max_decoded_bytes,
-            "wall_s": round(total_wall, 3),
-            "thermal_per_subset": sub_thermals,
-            "workloads": all_wl,
-            "ppl_sweep": all_ppl,
-        }
+        report = _run_phase_quality(orch, args)
     elif args.phase == "stage1":
         report = _run_phase_stage1(orch, args)
     elif args.phase == "stage2":

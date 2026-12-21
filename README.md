@@ -173,7 +173,7 @@ Codec backend: `triton`, `enable_thinking=False`, `max_frame_bytes=268435456` (`
 | 8192 | `k8v4` | `2.9315` | `+0.60%` | `0.000447` |
 | 8192 | `k4v4_l01` | `3.1402` | `+7.77%` | `0.036394` |
 
-> **Part 1A notes:** `Loop Flag` also fired on `fp16` baselines (`chat`, `reasoning`) due to repeated Markdown formatting/terms (`max_repeat_4gram >= 8`), not 195/198 degeneration. `chat` `k8v4` matched `128/128` at `G=128`, then diverged to `172/256` (`G=256`) and `182/512` (`G=512`). `summarization S=4096` (`k8v4`/`k4v4_l01` `3/8` recall) ran inside the `summarization` subset that hit `94.0 C` (`sw+hw thermal slowdown`); logits are mathematically clock-invariant, while output formatting drift consumed the 512-token budget.
+> **Part 1A notes:** `Loop Flag` also fired on `fp16` baselines (`chat`, `reasoning`) due to repeated Markdown formatting/terms (`max_repeat_4gram >= 8`), not 195/198 degeneration. `chat` `k8v4` matched `128/128` at `G=128`, then diverged to `172/256` (`G=256`) and `182/512` (`G=512`). `summarization S=4096` (`k8v4`/`k4v4_l01` `3/8` recall) ran inside the `summarization` subset that hit `94.0 C` (`sw+hw thermal slowdown`); logits are mathematically clock-invariant (outputs stopped at the 512-token limit).
 
 ### Stage 1 — Crossover Scout
 

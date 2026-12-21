@@ -51,7 +51,7 @@
     },
     "v21_sustained_load.svg": {
       "raw_overlaps": 0,
-      "raw_oob": 1,
+      "raw_oob": 0,
       "post_overlaps": 0,
       "post_oob": 0,
       "adjusted_elements": 0,

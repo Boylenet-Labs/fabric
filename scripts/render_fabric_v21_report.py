@@ -502,6 +502,7 @@ def render_operating_region_map_md(
     stats_audit: dict[str, Any],
     *,
     is_synthetic: bool = False,
+    include_energy_asterisk: bool = True,
 ) -> str:
     """Render verified 4-state Operating-Region Map Markdown table."""
     lines: list[str] = []
@@ -522,9 +523,10 @@ def render_operating_region_map_md(
         f"`REGRESSION_CONFIRMED={counts['REGRESSION_CONFIRMED']}`."
     )
     lines.append("")
+    j_hdr = "`J/tok` (C vs B)*" if include_energy_asterisk else "`J/tok` (C vs B)"
     lines.append(
         "| Comparison | Metric | Cand Med | Base Med | Mean Delta (95% Boot CI) "
-        "| Signed % (Thresh) | Raw `p` / `p_holm` | `J/tok` (C vs B)* "
+        f"| Signed % (Thresh) | Raw `p` / `p_holm` | {j_hdr} "
         "| Verdict | Interpretation |"
     )
     lines.append(
@@ -775,11 +777,17 @@ def compute_op4_energy_and_scope(
     for a in sustained.get("arms", []):
         b12 = [m for m in a.get("minute_buckets", []) if int(m["minute"]) in (1, 2)]
         if b12:
-            sus_m12[a["arm_id"]] = {
-                "reqs": float(sum(int(m["requests_completed"]) for m in b12)),
-                "tok_s": sum(float(m["tok_s"]) for m in b12) / len(b12),
-                "j_per_tok": sum(float(m["combined_j_per_tok"]) for m in b12) / len(b12),
-            }
+            j_vals = [
+                float(m["combined_j_per_tok"])
+                for m in b12
+                if m.get("combined_j_per_tok") is not None
+            ]
+            if j_vals:
+                sus_m12[a["arm_id"]] = {
+                    "reqs": float(sum(int(m["requests_completed"]) for m in b12)),
+                    "tok_s": sum(float(m["tok_s"]) for m in b12) / len(b12),
+                    "j_per_tok": sum(j_vals) / len(j_vals),
+                }
     sus_m12_red = 0.0
     if "pipelined_disagg_k8v4" in sus_m12 and "dual_indep_work_conserving" in sus_m12:
         bw = sus_m12["dual_indep_work_conserving"]["j_per_tok"]
@@ -920,8 +928,7 @@ def _render_quality_t4_md(quality: dict[str, Any]) -> str:
         "due to repeated Markdown formatting/terms (`max_repeat_4gram >= 8`), not 195/198 "
         f"degeneration.{chat_note} `summarization S=4096` (`k8v4`/`k4v4_l01` `3/8` recall) ran "
         "inside the `summarization` subset that hit `94.0 C` (`sw+hw thermal slowdown`); logits "
-        "are mathematically clock-invariant, while output formatting drift consumed the 512-token "
-        "budget.",
+        "are mathematically clock-invariant (outputs stopped at the 512-token limit).",
     ])
     return "\n".join(lines)
 
@@ -1071,10 +1078,15 @@ def _render_sustained_md(sustained: dict[str, Any], *, is_synthetic: bool) -> st
         b12 = [m for m in a.get("minute_buckets", []) if int(m["minute"]) in (1, 2)]
         reqs12 = sum(int(m["requests_completed"]) for m in b12)
         toks12 = sum(float(m["tok_s"]) for m in b12) / max(1, len(b12))
-        j12 = sum(float(m["combined_j_per_tok"]) for m in b12) / max(1, len(b12))
+        j12_vals = [
+            float(m["combined_j_per_tok"])
+            for m in b12
+            if m.get("combined_j_per_tok") is not None
+        ]
+        j12_cell = f"`{sum(j12_vals) / len(j12_vals):.3f}`" if j12_vals else "N/A"
         sa_start = a.get("node_a_pre_cool", {}).get("pre_trial_temp_c")
         lines.append(
-            f"| `{a['arm_label']}` | `{reqs12}` | `{toks12:.2f}` | `{j12:.3f}` | "
+            f"| `{a['arm_label']}` | `{reqs12}` | `{toks12:.2f}` | {j12_cell} | "
             f"{_fmt_opt(sa_start, '.1f')} |"
         )
 
@@ -1120,8 +1132,14 @@ def _render_sustained_md(sustained: dict[str, Any], *, is_synthetic: bool) -> st
         mbs = a.get("minute_buckets", [])
         b715 = [m for m in mbs if int(m["minute"]) >= 7]
         if b715:
-            avg_j = sum(float(m["combined_j_per_tok"]) for m in b715) / len(b715)
-            m715_strs.append(f"`{a['arm_id']}` `{avg_j:.2f} J/tok`")
+            j715_vals = [
+                float(m["combined_j_per_tok"])
+                for m in b715
+                if m.get("combined_j_per_tok") is not None
+            ]
+            if j715_vals:
+                avg_j = sum(j715_vals) / len(j715_vals)
+                m715_strs.append(f"`{a['arm_id']}` `{avg_j:.2f} J/tok`")
         breq = sum(int(m["requests_completed"]) for m in mbs)
         treq = int(a.get("total_requests", 0))
         btok = sum(int(m["tokens_generated"]) for m in mbs)
@@ -1349,7 +1367,7 @@ def build_pr_body_md(
     *,
     is_synthetic: bool,
 ) -> str:
-    """Render ready-to-use PR #2 description markdown with zero OPSEC leaks or placeholders."""
+    """Render ready-to-use PR #3 description markdown with zero OPSEC leaks or placeholders."""
     counts = stats_audit["verdict_counts"]
     lines = [
         "## Summary",
@@ -1359,7 +1377,7 @@ def build_pr_body_md(
         lines.extend([
             "> **SYNTHETIC DRY-RUN PREVIEW:** Stage 1, Stage 2, and Sustained-Load data in "
             "this preview come from deterministic mock fixtures. Replace with live receipts "
-            "before opening PR #2.",
+            "before opening PR #3.",
             "",
         ])
     lines.extend([
@@ -1824,7 +1842,7 @@ def _render_pngs_matplotlib(
             sc = int(a.get("node_a_throttle", {}).get("samples_count", 0))
             if sc > 0:
                 abort_s = sc
-                abort_min = 1.0 + (sc / 60.0)
+                abort_min = max(1.0, sc / 60.0)
                 break
     for ax, key, title in panels:
         ax.set_facecolor(panel)
@@ -1852,9 +1870,9 @@ def _render_pngs_matplotlib(
         if abort_min is not None and key in ("tok_s", "node_a_mean_sm_mhz"):
             ax.axvline(abort_min, color="#f87171", linestyle="--", linewidth=1.4)
             ylim = ax.get_ylim()
-            frac = 0.28 if key == "tok_s" else 0.12
+            frac = 0.56 if key == "tok_s" else 0.10
             ax.text(
-                abort_min + 0.2,
+                abort_min + 0.18,
                 ylim[1] - (ylim[1] - ylim[0]) * frac,
                 f"Node A 90°C abort\n(t={abort_s}s)",
                 color="#f87171",
@@ -2018,7 +2036,10 @@ def main(argv: list[str] | None = None) -> int:
     )
 
     op_map_md = render_operating_region_map_md(
-        receipts["stage2"], stats_audit, is_synthetic=is_synthetic
+        receipts["stage2"],
+        stats_audit,
+        is_synthetic=is_synthetic,
+        include_energy_asterisk=False,
     )
     if args.op_map_out is not None:
         args.op_map_out.parent.mkdir(parents=True, exist_ok=True)
