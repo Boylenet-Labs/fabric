@@ -1,0 +1,63 @@
+{
+  "charts_audited": 4,
+  "all_valid_xml": true,
+  "post_total_overlaps": 0,
+  "post_total_oob": 0,
+  "png_files": [
+    "v21_quality_ppl_retrieval.png",
+    "v21_stage1_crossover.png",
+    "v21_stage2_paired_ci.png",
+    "v21_sustained_load.png"
+  ],
+  "details": {
+    "v21_quality_ppl_retrieval.svg": {
+      "raw_overlaps": 2,
+      "raw_oob": 0,
+      "post_overlaps": 0,
+      "post_oob": 0,
+      "adjusted_elements": 1,
+      "valid_xml": true,
+      "raw_overlap_pairs": [
+        {
+          "a": "OOM",
+          "b": "OOM"
+        },
+        {
+          "a": "OOM",
+          "b": "OOM"
+        }
+      ],
+      "post_overlap_pairs": []
+    },
+    "v21_stage1_crossover.svg": {
+      "raw_overlaps": 0,
+      "raw_oob": 0,
+      "post_overlaps": 0,
+      "post_oob": 0,
+      "adjusted_elements": 0,
+      "valid_xml": true,
+      "raw_overlap_pairs": [],
+      "post_overlap_pairs": []
+    },
+    "v21_stage2_paired_ci.svg": {
+      "raw_overlaps": 0,
+      "raw_oob": 0,
+      "post_overlaps": 0,
+      "post_oob": 0,
+      "adjusted_elements": 0,
+      "valid_xml": true,
+      "raw_overlap_pairs": [],
+      "post_overlap_pairs": []
+    },
+    "v21_sustained_load.svg": {
+      "raw_overlaps": 0,
+      "raw_oob": 0,
+      "post_overlaps": 0,
+      "post_oob": 0,
+      "adjusted_elements": 0,
+      "valid_xml": true,
+      "raw_overlap_pairs": [],
+      "post_overlap_pairs": []
+    }
+  }
+}
