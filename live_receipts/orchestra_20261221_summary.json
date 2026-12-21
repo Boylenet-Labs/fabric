@@ -1,0 +1,239 @@
+{
+  "schema_version": 1,
+  "collection": "orchestra_20261221",
+  "repo": "Boylenet-Labs/fabric",
+  "opsec_sanitized": true,
+  "hardware_labels": {
+    "prefill_workstation": "Workstation RTX 2080 Ti (11 GiB)",
+    "decode_active": "Active-cooled Tesla T4 (15 GiB)",
+    "decode_passive": "Passive-cooled Tesla T4 (15 GiB)"
+  },
+  "h3a_live_1p2d": {
+    "evidence_class": "VERIFICATION",
+    "audit_verdict": "BOARD",
+    "source_receipt_sha256_prefixes": {
+      "combined_summary": "a06b593fb91a",
+      "c2": "d06261277d8d",
+      "c4": "d4b6d5b39757"
+    },
+    "model_id": "Qwen/Qwen3-1.7B",
+    "dtype": "fp16",
+    "seq_len": 2048,
+    "gen_len": 128,
+    "codec": "AffineK8V4",
+    "codec_device": "cuda",
+    "checksum": "crc32c_singlepass_sse42",
+    "decode_attn_impl": "eager",
+    "seed": 20261221,
+    "c2": {
+      "n_trials": 3,
+      "1p2d_mean_agg_tok_s": 22.702523,
+      "1p2d_median_agg_tok_s": 23.449379,
+      "1p2d_ci95_agg_tok_s": [18.831329, 26.573717],
+      "1p2d_req1_mean_ttft_ms": 2009.566272,
+      "1p2d_req1_median_ttft_ms": 1565.09161,
+      "1p2d_all_req_ttft_p50_ms": 1534.39,
+      "1p2d_all_req_ttft_range_ms": [1327.5, 3284.35],
+      "1p1d_mean_agg_tok_s": 17.901372,
+      "1p1d_req1_mean_ttft_ms": 1663.738665,
+      "1p1d_all_req_ttft_p50_ms": 4662.82,
+      "1p1d_all_req_ttft_range_ms": [1595.4, 7767.93],
+      "2xt4_indep_mean_agg_tok_s": 26.838309,
+      "2xt4_indep_req1_mean_ttft_ms": 890.454023,
+      "2xt4_indep_all_req_ttft_p50_ms": 898.23,
+      "2xt4_indep_all_req_ttft_range_ms": [842.0, 949.15],
+      "ttft_queue_wait_asymmetry_note": "req1_* covers first request per trial only; 2xT4 independent excludes queue wait while split arms include it in transfer_ms.",
+      "ratio_1p2d_vs_1p1d": 1.268371,
+      "ratio_1p2d_vs_2xt4_indep": 0.847088,
+      "split_load_balance": "3/3"
+    },
+    "c4": {
+      "n_trials": 2,
+      "note": "Fallback n=2 after n=3 tripped passive T4 85.0C thermal guard at 5m47s.",
+      "1p2d_mean_agg_tok_s": 23.479087,
+      "1p2d_ci95_agg_tok_s": [12.436584, 34.521591],
+      "1p2d_req1_mean_ttft_ms": 2280.803389,
+      "1p2d_all_req_ttft_p50_ms": 5192.25,
+      "1p2d_all_req_ttft_range_ms": [1221.92, 11971.43],
+      "1p1d_mean_agg_tok_s": 18.552235,
+      "1p1d_req1_mean_ttft_ms": 1731.785737,
+      "1p1d_all_req_ttft_p50_ms": 10672.48,
+      "1p1d_all_req_ttft_range_ms": [1528.27, 20039.21],
+      "2xt4_indep_mean_agg_tok_s": 25.866239,
+      "2xt4_indep_req1_mean_ttft_ms": 943.359333,
+      "2xt4_indep_all_req_ttft_p50_ms": 943.36,
+      "2xt4_indep_all_req_ttft_range_ms": [861.98, 995.68],
+      "ttft_queue_wait_asymmetry_note": "req1_* covers first request per trial only (reversing apparent 1P:2D vs 1P:1D order); across all requests 1P:2D is ~2x faster than 1P:1D. 2xT4 independent excludes queue wait while split arms include it in transfer_ms.",
+      "ratio_1p2d_vs_1p1d": 1.265722,
+      "ratio_1p2d_vs_2xt4_indep": 0.907402,
+      "split_load_balance": "4/4",
+      "prefill_2080ti_vs_t4_median_ms": [408.0, 888.0],
+      "prefill_speedup_x": 2.18,
+      "hol_queue_1p2d_transfer_ms_p50": 3564.1,
+      "hol_queue_1p2d_transfer_ms_range": [597.1, 11326.4],
+      "hol_queue_1p2d_req2_3_median_ms": 8714.6,
+      "hol_queue_1p1d_transfer_ms_p50": 10078.4
+    },
+    "parity": {
+      "status_retained": "parity_failed",
+      "exit_code": 4,
+      "split_arms_exact_requests": "28/28",
+      "split_arms_exact_tokens": "3584/3584",
+      "2xt4_indep_exact_requests": "9/14",
+      "2xt4_indep_mismatch_count": 5,
+      "2xt4_indep_mismatch_note": "All 5 mismatches on prompt_index=0 diverging at first_mismatch_index=0 (position-shifted 125/128 on repetitive output).",
+      "all_crc32c_ok": true,
+      "non_finite_detected": false,
+      "synthetic_prompt_limitation": "Repetitive synthetic prompt output validates wire parity rather than natural-language quantization quality."
+    }
+  },
+  "h2a_fabric_v22_gen3_exploration": {
+    "evidence_class": "EXPLORATION",
+    "pooled_into_confirmation": false,
+    "blocked_reason": "External UPS load surges blocked uninterrupted N=10 confirmatory run.",
+    "archived_attempt_artifacts": 9,
+    "archived_partial_json_files": 8,
+    "source_partial_sha256_prefixes": [
+      "27e6d60d46de",
+      "6d29d392575f",
+      "3b05a9108579",
+      "8e0e2d67232a",
+      "65b5e32a4933",
+      "d4e85dd1cb3a",
+      "39548240a490",
+      "b7df5b0636c5"
+    ],
+    "persistent_workers": false,
+    "workload": "op4_concurrent_s2048_c2_g128",
+    "energy_scope": "active_execution_window_dual_gpu_sum",
+    "matched_complete_pairs_n": 24,
+    "pipelined_disagg_k8v4": {
+      "n": 24,
+      "aborted_trials": 1,
+      "median_system_tok_s": 40.7875,
+      "range_system_tok_s": [40.2, 42.08],
+      "median_itl_p99_ms": 47.6383,
+      "median_active_window_j_per_tok": 1.804
+    },
+    "dual_indep_work_conserving_cudagraph": {
+      "n_matched": 24,
+      "median_system_tok_s_matched": 54.5676,
+      "median_itl_p99_ms_matched": 30.819,
+      "median_active_window_j_per_tok_matched": 2.0587,
+      "n_all_ok": 25,
+      "median_system_tok_s_all_ok": 54.6787,
+      "median_itl_p99_ms_all_ok": 30.2209,
+      "median_active_window_j_per_tok_all_ok": 2.0572
+    },
+    "dual_indep_50_50_cudagraph": {
+      "n_matched": 24,
+      "median_system_tok_s_matched": 55.0023,
+      "median_itl_p99_ms_matched": 31.9847,
+      "median_active_window_j_per_tok_matched": 2.0558
+    },
+    "v21_stage2_reference": {
+      "n_pairs": 10,
+      "median_system_tok_s": 23.756,
+      "median_itl_p99_ms": 112.503,
+      "median_active_window_j_per_tok": 2.886
+    }
+  },
+  "f02_comm_avoidance_block_a": {
+    "evidence_class": "VERIFICATION",
+    "audit_verdict": "BOARD",
+    "source_receipt_sha256_prefix": "9146b517ced1",
+    "workload": "op2_crossover_s4096_g256_rcbd",
+    "prefix_reuse_pct": 0,
+    "decode_engine": "cudagraph",
+    "codec_backend": "triton",
+    "wire_integrity_mode": "crc32c_singlepass",
+    "max_frame_bytes": 268435456,
+    "trials_ok": "9/9",
+    "cudagraph_active": "9/9",
+    "disagg_app_crc32c_verified": "6/6",
+    "wire_bytes_full": 205521088,
+    "wire_bytes_delta": 205521088,
+    "cached_tokens": 0,
+    "arms": {
+      "disagg_ab_k8v4_median_tok_s": 21.6901,
+      "disagg_ab_k8v4_median_j_per_tok": 3.0782,
+      "disagg_ba_k8v4_median_tok_s": 21.214,
+      "disagg_ba_k8v4_median_j_per_tok": 3.1067,
+      "single_b_median_tok_s": 22.5079
+    },
+    "sw_power_cap_0x4_present": true,
+    "live_bugs_caught_on_prefix_50_75": [
+      "TransportError: receipt exceeds 4096 bytes (_MAX_RECEIPT_BYTES=4096 exceeded by S=4096 block metadata >=5314 bytes; operator-log / registry observation, no JSON receipt written).",
+      "op2 runs at concurrency=1 and calls prefix_cache.clear() per trial, forcing cached_tokens=0 even after cap fix."
+    ]
+  },
+  "h2b_r4_thermal_study": {
+    "evidence_class": "VERIFICATION",
+    "audit_verdict": "BOARD",
+    "source_receipt_sha256_prefixes": {
+      "window_0": "82b54729ea3c",
+      "matched_start_rerun": "e92f7fe58dc2",
+      "h3a_cooldown_archive": "82532ea5841d"
+    },
+    "cooling_window_s": 28.02,
+    "samples_count": 29,
+    "passive_t4_recovery": {
+      "t_peak_c": 74.0,
+      "t_end_c": 68.0,
+      "mean_idle_power_w": 19.943,
+      "inlet_ambient_c": 18.0,
+      "fixed_peak_mono_exp_tau_s": 19.6,
+      "fixed_peak_mono_exp_t_inf_c": 66.7,
+      "fixed_peak_mono_exp_rmse_c": 0.392,
+      "floating_start_tau_s": 14.6,
+      "floating_start_rmse_c": 0.356
+    },
+    "active_t4_recovery": {
+      "t_peak_c": 68.0,
+      "t_end_c": 61.0,
+      "mean_idle_power_w": 14.344,
+      "inlet_ambient_c": 20.0,
+      "fixed_peak_mono_exp_tau_s": 41.59,
+      "fixed_peak_mono_exp_t_inf_c": 53.39,
+      "fixed_peak_mono_exp_rmse_c": 0.274
+    },
+    "p0_idle_self_heating_from_h3a_cooldown_180s": {
+      "provenance": "operator_log_registry_observation",
+      "passive_t4_delta_c": 3.0,
+      "passive_t4_rate_c_per_min": 1.0,
+      "passive_t4_start_end_c": [73.0, 76.0],
+      "active_t4_delta_c": -9.0,
+      "active_t4_rate_c_per_min": -3.0,
+      "active_t4_start_end_c": [66.0, 57.0]
+    },
+    "matched_follow_up_status": {
+      "unmatched_exit_code": 4,
+      "matched_ups_abort_exit_code": 2,
+      "matched_peak_ups_pct": 94.0,
+      "ode_cv_status": "INSUFFICIENT_COHORTS"
+    }
+  },
+  "f60_system_a_passive_t4_thermal_event": {
+    "evidence_class": "ABORTED_DIAGNOSTIC",
+    "source_receipt_sha256_prefix": "4dfb746bd88f",
+    "live_measurement_eligible": false,
+    "status": "ABORTED_GUARD_BREACH",
+    "abort_reason": "GUARD_BREACH [sys_B_batch_0]: passive_t4_temp_breach:88.00C>=85.0C",
+    "system_a_completed": "16/16",
+    "system_a_qualified": "7/16",
+    "system_a_slo_pass": "12/16",
+    "system_a_makespan_s": 252.824,
+    "system_a_overall_tok_s": 8.413,
+    "systems_b_c_completed": "0/16",
+    "c_vs_b_qualified_speedup_x": null,
+    "passive_t4_temp_start_c": 48.0,
+    "passive_t4_temp_peak_c": 88.0,
+    "passive_t4_tok_s_initial": 13.43,
+    "passive_t4_tok_s_final": 4.6,
+    "passive_t4_heat_affected_rows": [12, 13, 14],
+    "passive_t4_heat_affected_tok_s": [7.21, 4.62, 4.6],
+    "proxy_and_prompt_confounder_disclosure": "System A served differing prompt strings (76-255 chars) and registry disclosures report proxy 7B/14B models (requested labels: 4B on A[0], 14B on A[2]/[13]/[14], 8B on A[10]-[12]); the 13.43 -> 4.60 tok/s drop (2.92x) is NOT purely thermal.",
+    "guard_timing_disclosure": "Batch-level guard polling (batch_size=4) plus up to ~40s snapshot lag checked only between batches; passive T4 crossed 85C mid-batch (at least ~82s after the first >85C reading of 86C; prior reading 80C was 46s earlier) before tripping at 88C on sys_B_batch_0. System A rows 12-14 are heat-affected; this was NOT an instantaneous abort or uncontaminated System A run.",
+    "receipt_exit_code_vs_process_exit_code": [3, 1]
+  }
+}
