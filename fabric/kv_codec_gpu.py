@@ -21,6 +21,13 @@ Key optimizations over CPU NumPy encode/decode:
   padding, CRC32C, and ``max_frame_bytes`` / ``max_decoded_bytes`` caps before
   decoding slabs directly into GPU VRAM and constructing HF ``DynamicCache``
   without any CPU NumPy dequantization or redundant H2D copies.
+
+Sub-3-bit Unbiased-IP encodings (``k3v2`` / ``k2v3`` / ``k2v2``) have **no
+Triton or PyTorch kernels**. They run the :mod:`fabric.kv_codec` NumPy reference
+on the host (a D2H round-trip on encode, H2D on decode), report backend
+``"numpy"``, and reject ``backend="triton"``. They also work without CUDA, and
+without PyTorch when given NumPy arrays (decode then returns NumPy arrays).
+The bullets above apply to encodings ``0..3`` only.
 """
 
 from __future__ import annotations
@@ -44,6 +51,7 @@ from fabric.kv_codec import (
     _OFF_NUM_LAYERS,
     _OFF_RESERVED,
     _OFF_VERSION,
+    _SUB3BIT_KV_BITS,
     _V2_CHECKSUM_MASK,
     _V2_FP16_LAYERS_MASK,
     _V2_FP16_LAYERS_SHIFT,
@@ -63,8 +71,12 @@ from fabric.kv_codec import (
     KvSnapshotHeader,
     _compute_v1_sha256,
     _estimate_decode_working_bytes,
+    _require_schema_for,
     _validate_request_id,
+    decode_slabs,
     decode_view,
+    encode_kv_frame,
+    encode_slabs,
     hadamard_matrix,
     model_hash_for,
     plan_kv_chunks,
@@ -906,6 +918,21 @@ def _triton_rotated_k4_dequant(
     return out.view(shape)
 
 
+def _reject_triton_for_sub3bit(encoding: KvEncoding, backend: str) -> None:
+    if backend.strip().lower() == "triton":
+        raise CodecError(f"no Triton kernel for {encoding.cli_name}; use backend='auto'")
+
+
+def _sub3bit_device(device: Any) -> Any:
+    """Fall back to CPU when a CUDA device is requested but CUDA is unavailable."""
+    import torch
+
+    dev = torch.device(device)
+    if dev.type == "cuda" and not torch.cuda.is_available():
+        return torch.device("cpu")
+    return dev
+
+
 def _encode_slabs_tensors(
     keys_t: Any,
     values_t: Any,
@@ -924,6 +951,15 @@ def _encode_slabs_tensors(
     shape = KvShape(num_layers=layers, num_kv_heads=heads, head_dim=head_dim, seq_len=seq_len)
     eff = shape.validate(encoding, fp16_k_layers=fp16_k_layers)
     chosen = _resolve_backend(backend, keys_t.device)
+
+    if encoding in _SUB3BIT_KV_BITS:
+        import torch
+
+        _reject_triton_for_sub3bit(encoding, backend)
+        host = [t.detach().to(dtype=torch.float32).cpu().numpy() for t in (keys_t, values_t)]
+        _, k_b, v_b, m_b, _ = encode_slabs(host[0], host[1], encoding)
+        slabs = [_slab_to_device(b, keys_t.device) for b in (k_b, v_b, m_b)]
+        return shape, [slabs[0]], [slabs[1]], [slabs[2]], 0, "numpy"
 
     if encoding is KvEncoding.DENSE_FP16:
         k_fp16 = _sanitize_fp16_gpu(keys_t)
@@ -1051,6 +1087,7 @@ def _pack_gpu_slabs_into_host(
         raise CodecError("MAGKV01 does not support RotatedK4V4_L01Fp16; use wire_version=2")
     if wire_version not in (SCHEMA_V1, SCHEMA_V2):
         raise CodecError(f"unsupported wire_version: {wire_version}")
+    _require_schema_for(encoding, wire_version)
     if wire_version == SCHEMA_V2 and checksum_mode is ChecksumMode.NONE and not allow_unverified:
         raise CodecError(
             "MAGKV02 ChecksumMode.NONE is disallowed by default; "
@@ -1217,9 +1254,8 @@ def encode_kv_frame_view_gpu(
     staging_buffer: PinnedFrameBuffer | None = None,
 ) -> Iterator[tuple[memoryview, GpuEncodeTiming]]:
     """Zero-copy context manager yielding a pinned ``memoryview`` for immediate send."""
-    import torch
-
     enc = KvEncoding.parse(encoding)
+    _require_schema_for(enc, wire_version)
     if wire_version == SCHEMA_V2 and checksum_mode is ChecksumMode.NONE and not allow_unverified:
         raise CodecError(
             "MAGKV02 ChecksumMode.NONE is disallowed by default; "
@@ -1241,6 +1277,31 @@ def encode_kv_frame_view_gpu(
             f"encoded frame size {layout.total_frame_len} exceeds max_frame_bytes "
             f"({max_frame_bytes}); use encode_kv_chunks_gpu / send_chunks_gpu"
         )
+
+    if enc in _SUB3BIT_KV_BITS and not hasattr(keys, "detach"):
+        # NumPy inputs: pure host path, PyTorch not required.
+        _reject_triton_for_sub3bit(enc, backend)
+        t_np = time.perf_counter()
+        frame = encode_kv_frame(
+            keys,
+            values,
+            enc,
+            model_id=model_id,
+            wire_version=wire_version,
+            checksum_mode=checksum_mode,
+            allow_unverified=allow_unverified,
+        )
+        elapsed_ms = (time.perf_counter() - t_np) * 1000.0
+        yield memoryview(frame), GpuEncodeTiming(
+            quant_ms=elapsed_ms,
+            d2h_pack_ms=0.0,
+            crc32c_ms=0.0,
+            total_ms=elapsed_ms,
+            backend="numpy",
+        )
+        return
+
+    import torch
 
     is_cuda = bool(keys.is_cuda)
     t0 = time.perf_counter()
@@ -1473,7 +1534,45 @@ def decode_slabs_gpu(
     max_decoded_bytes: int = DEFAULT_MAX_DECODED_BYTES,
     backend: str = "auto",
 ) -> tuple[GpuKvTensors, GpuDecodeTiming]:
-    """Transfer validated wire slabs to ``device`` and decode directly into FP16 KV tensors."""
+    """Transfer validated wire slabs to ``device`` and decode directly into FP16 KV tensors.
+
+    Sub-3-bit encodings decode on the host with NumPy and then move to ``device``.
+    """
+    if header.encoding in _SUB3BIT_KV_BITS:
+        _reject_triton_for_sub3bit(header.encoding, backend)
+        t_np = time.perf_counter()
+        host = decode_slabs(
+            header,
+            memoryview(key_slab),
+            memoryview(value_slab),
+            memoryview(meta_slab),
+            max_decoded_bytes=max_decoded_bytes,
+        )
+        dequant_np_ms = (time.perf_counter() - t_np) * 1000.0
+        keys_np: Any = host.keys
+        values_np: Any = host.values
+        h2d_np_ms = 0.0
+        if has_torch():
+            import torch
+
+            dev = _sub3bit_device(device)
+            _resolve_backend(backend, dev)
+            t_copy = time.perf_counter()
+            keys_np = torch.from_numpy(keys_np).to(dev)
+            values_np = torch.from_numpy(values_np).to(dev)
+            if dev.type == "cuda":
+                torch.cuda.synchronize()
+            h2d_np_ms = (time.perf_counter() - t_copy) * 1000.0
+        return (
+            GpuKvTensors(keys=keys_np, values=values_np),
+            GpuDecodeTiming(
+                h2d_ms=h2d_np_ms,
+                dequant_ms=dequant_np_ms,
+                total_ms=(time.perf_counter() - t_np) * 1000.0,
+                backend="numpy",
+            ),
+        )
+
     import torch
 
     if max_decoded_bytes <= 0:
@@ -1517,7 +1616,8 @@ def decode_slabs_gpu(
         values_out = v_dev.view(torch.float16).view(full_shape).contiguous()
         used_backend = "fp16"
     elif header.encoding is KvEncoding.AFFINE_K8V4:
-        assert m_dev is not None
+        if m_dev is None:
+            raise CodecError("AffineK8V4 frame is missing its meta slab")
         groups = s.head_dim // AFFINE_GROUP_SIZE
         half_meta_bytes = vecs * groups * 4
         k_meta = m_dev[:half_meta_bytes].view(torch.float16).view(
@@ -1540,7 +1640,8 @@ def decode_slabs_gpu(
             )
         used_backend = chosen
     elif header.encoding is KvEncoding.ROTATED_K4V4:
-        assert m_dev is not None
+        if m_dev is None:
+            raise CodecError("RotatedK4V4 frame is missing its meta slab")
         k_rms_bytes = vecs * 2
         k_rms = m_dev[:k_rms_bytes].view(torch.float16)
         v_meta = m_dev[k_rms_bytes:].view(torch.float16).view(
@@ -1559,7 +1660,8 @@ def decode_slabs_gpu(
         used_backend = chosen
     else:
         # RotatedK4V4_L01Fp16
-        assert m_dev is not None
+        if m_dev is None:
+            raise CodecError("RotatedK4V4_L01Fp16 frame is missing its meta slab")
         eff = header.fp16_k_layers
         k_fp16_bytes = eff * s.num_kv_heads * s.seq_len * s.head_dim * 2
         k_rot_layers = s.num_layers - eff
@@ -1819,6 +1921,8 @@ class GpuKvChunkAssembler:
             self._first_meta = meta
             self._first_header = hdr
             self._expected_request_id = meta.request_id
+            if meta.encoding in _SUB3BIT_KV_BITS:
+                self._device = _sub3bit_device(self._device)
             full_tuple = (
                 meta.total_num_layers,
                 meta.num_kv_heads,
@@ -1830,7 +1934,8 @@ class GpuKvChunkAssembler:
         else:
             first = self._first_meta
             first_hdr = self._first_header
-            assert first_hdr is not None
+            if first_hdr is None:
+                raise CodecError("assembler state is missing the first chunk header")
             if (
                 meta.chunk_count != first.chunk_count
                 or meta.total_num_layers != first.total_num_layers
@@ -1860,7 +1965,8 @@ class GpuKvChunkAssembler:
         self._h2d_ms += timing.h2d_ms
         self._dequant_ms += timing.dequant_ms
         self._used_backend = timing.backend
-        assert self._out_keys is not None and self._out_values is not None
+        if self._out_keys is None or self._out_values is None:
+            raise CodecError("assembler output buffers are not allocated")
         s = meta.layer_start
         e = s + meta.layer_count
         self._out_keys[s:e].copy_(chunk_kv.keys)

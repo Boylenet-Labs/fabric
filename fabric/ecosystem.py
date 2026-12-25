@@ -28,9 +28,10 @@ POWER_METER_SOURCES: Final[tuple[str, ...]] = ("nvml_board",)
 LEGACY_ADAPTED: Final[bool] = False
 SOURCE_SCHEMA: Final[str] = "fabric.dual_t4_gpu_codec_ab.v1"
 NOTES: Final[str] = (
-    "Disaggregated KV-cache serving runtime (AffineK8V4 / RotatedK4V4_L01Fp16, <=256 MiB "
-    "MAGKV02 chunks). Default CPU/loopback mode performs zero network egress and requires no "
-    "GPU or sibling repos. Optional live mode supports TCP/fail-closed RoCEv2 transport, "
+    "Disaggregated KV-cache serving runtime "
+    "(AffineK8V4 / RotatedK4V4_L01Fp16 / unbiased K3V2,K2V3,K2V2, <=256 MiB MAGKV02 chunks). "
+    "Default CPU/loopback mode performs zero network egress and requires no GPU or sibling "
+    "repos. Optional live mode supports TCP/fail-closed RoCEv2 transport, "
     "CUDA/Triton codec, read-only NVML board power (excludes wall overhead), and opt-in "
     "fabric.kv_flow.v1 HTTPS telemetry (disabled by default via url=''; allowlisted, "
     "no-redirect, HMAC-pseudonymized)."

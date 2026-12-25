@@ -47,7 +47,7 @@ _ALLOWED_STAGES = frozenset(
     {"prefill_start", "tx_start", "tx_done", "decode_start", "decode_done"}
 )
 _ALLOWED_TRANSPORTS = frozenset({"loopback", "tcp_zerocopy", "rocev2"})
-_ALLOWED_ENCODINGS = frozenset({"fp16", "k8v4", "k4v4", "k4v4_l01"})
+_ALLOWED_ENCODINGS = frozenset({"fp16", "k8v4", "k4v4", "k4v4_l01", "k3v2", "k2v3", "k2v2"})
 _ALLOWED_CHECKSUM_MODES = frozenset(
     {"none", "crc32c", "crc32c_async_sha256", "crc32c_async_blake3"}
 )

@@ -423,7 +423,9 @@ def _build_parser() -> argparse.ArgumentParser:
     p.add_argument("--transport", default="tcp_zerocopy", choices=["rocev2", "tcp_zerocopy"])
     p.add_argument("--connect", required=True, help="Target decode worker host:port")
     p.add_argument("--ib-dev", default="auto", help="RDMA device name for --transport rocev2")
-    p.add_argument("--encoding", default="k8v4", help="fp16 | k8v4 | k4v4 | k4v4_l01")
+    p.add_argument(
+        "--encoding", default="k8v4", help="fp16 | k8v4 | k4v4 | k4v4_l01 | k3v2 | k2v3 | k2v2"
+    )
     p.add_argument("--wire-version", type=int, default=2, choices=[1, 2])
     p.add_argument("--profile", default="tiny", help="Model geometry preset for mock backend")
     p.add_argument("--model-id", default="qwen3-1.7b", help="Model identifier")

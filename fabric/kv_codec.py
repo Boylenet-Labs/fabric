@@ -9,6 +9,60 @@ Wire compatibility:
   adds fast Castagnoli CRC32C verification, optional async BLAKE3/SHA-256 mode
   flags, and encoding ``3=RotatedK4V4_L01Fp16`` (keeps layers 0..N-1 Keys in
   exact FP16 to eliminate platykurtic Layer-0 rotated-K4 degradation).
+  It also adds the sub-3-bit encodings ``4=RotatedUnbiasedK3V2``,
+  ``5=RotatedUnbiasedK2V3`` and ``6=RotatedUnbiasedK2V2`` (rejected under v1).
+
+Sub-3-bit encodings (``4``/``5``/``6``)
+---------------------------------------
+Every vector is rotated by ``x_rot = H_D (signs * x) / sqrt(D)`` (SplitMix64
+signs, seed 42, then the orthonormal Sylvester Walsh-Hadamard transform),
+divided by its RMS, and mapped to the nearest 4-level (2-bit) or 8-level
+(3-bit) Lloyd-Max centroid ``c`` of ``N(0, 1)``. One FP16 scale ``s`` is
+stored per vector and ``x_hat = s * R^T c``.
+
+* **Keys** are first centered per ``(layer, kv_head)`` using the FP16 per-head
+  token mean ``mu_k_fp16 = mean_t(k_t).astype(float16)``,
+  ``k_centered = k_t - mu_k_fp16`` (in FP32, so the exact FP16 mean carried on
+  the wire is what was subtracted), then rotated and quantized with the
+  Unbiased-IP scale ``s_uip = ||k_centered||^2 / <k_rot, c>``.
+* **Values** are *not* centered and use the L2/MMSE scale
+  ``s_l2 = <v_rot, c> / ||c||^2``.
+
+**``mu_k_fp16`` is carried in the ``MAGKV02\\0`` metadata slab** right after the
+per-vector FP16 K/V scales: ``2 * num_layers * num_kv_heads * head_dim`` bytes
+(``256 B`` per ``(layer, kv_head)`` at ``D=128`` — ``0.125 B/kv`` at ``S=2048``
+and ``0.0005 B/kv`` at ``512K`` — on top of the ``84 / 84 / 68 B/kv`` per-token
+payload). On decode, ``k_hat = k_centered_hat + mu_k_fp16`` restores the exact
+original uncentered coordinate frame so decoded prefill keys work end-to-end
+for both attention and autoregressive decode generation (newly appended
+uncentered keys share the same frame). Large ``k_proj`` biases or DC offsets
+still consume zero quantization bits.
+
+**Neither scale is lossless.** With ``rho = cos(k_rot, c)`` (about
+``rho^2 = 0.88`` at 2 bits and ``0.97`` at 3 bits for Gaussian coordinates):
+
+* ``s_uip`` preserves ``<k, k_hat> = ||k||^2`` (up to FP16 scale rounding) and
+  removes the systematic inner-product shrinkage, at the cost of norm
+  inflation: ``||k_hat|| = ||k|| / rho`` (second moment ``1 / rho^2``) and
+  squared error ``||k||^2 (1 / rho^2 - 1)``.
+* ``s_l2`` minimizes squared error, ``||v||^2 (1 - rho^2)``, but shrinks
+  inner products along ``v`` by ``rho^2``.
+
+Unbiasedness of ``<q, k_hat>`` for arbitrary ``q`` is a statement in
+expectation over a *uniformly random* rotation (see EDEN and RaBitQ below).
+The fixed sign-Hadamard rotation used here approximates that; a single vector
+pair still carries quantization error.
+
+Prior art (none of the estimator theory is original to this module):
+
+* EDEN: Vargaftik et al., ICML 2022 (arXiv:2108.08842), building on DRIVE.
+  Random rotation, scalar quantization and a per-vector unbiasing scale.
+* RaBitQ: Gao and Long, SIGMOD 2024 (arXiv:2405.12497). Randomly rotated
+  quantization with an unbiased inner-product estimator and error bounds.
+* RaBitQCache: Li et al., ICML 2026 (arXiv:2606.31519). Rotated binary
+  quantization of the KV cache, used as a sparse-attention proxy score.
+* TurboQuant: Zandieh et al., ICLR 2026 (arXiv:2504.19874). Random rotation
+  plus per-coordinate scalar quantizers, including for KV-cache compression.
 
 Empirical quality notes (Qwen3-1.7B FP16, S_ctx=2048, S_eval=512):
 - ``DenseFp16``:          1.00x shrink,  0.00% dPPL, 128/128 greedy match
@@ -16,6 +70,9 @@ Empirical quality notes (Qwen3-1.7B FP16, S_ctx=2048, S_eval=512):
 - ``RotatedK4V4``:        3.82x shrink, +14.97% dPPL, 43/128 greedy match
 - ``RotatedK4V4_L01Fp16``: ~3.47x-3.66x shrink (model-depth dependent), +1.35% dPPL
   (11x lower dPPL and 8.8x lower KL than raw ``RotatedK4V4``).
+- ``RotatedUnbiasedK3V2`` / ``K2V3`` / ``K2V2``: model-level dPPL and greedy match
+  have not yet been measured in ``fabric``; ``fabric.kv_codec_gpu`` uses this
+  NumPy host reference for encodings ``4``-``6``.
 """
 
 from __future__ import annotations
@@ -113,6 +170,29 @@ LLOYD_MAX_4BIT_N01 = np.array(
 )
 _LLOYD_MAX_MIDPOINTS = (LLOYD_MAX_4BIT_N01[:-1] + LLOYD_MAX_4BIT_N01[1:]) * np.float32(0.5)
 
+# Symmetric N(0, 1) Lloyd-Max centroids: 4 levels (MSE = 0.117482) and
+# 8 levels (MSE = 0.034548).
+LLOYD_MAX_2BIT_N01 = np.array(
+    [-1.51041761, -0.45278003, 0.45278003, 1.51041761],
+    dtype=np.float32,
+)
+LLOYD_MAX_3BIT_N01 = np.array(
+    [
+        -2.15194570,
+        -1.34390928,
+        -0.75600528,
+        -0.24509418,
+        0.24509418,
+        0.75600528,
+        1.34390928,
+        2.15194570,
+    ],
+    dtype=np.float32,
+)
+_LLOYD_MAX_BY_BITS = {2: LLOYD_MAX_2BIT_N01, 3: LLOYD_MAX_3BIT_N01}
+# Smallest head_dim whose 3-bit MSB plane is a whole number of bytes.
+MIN_SUB3BIT_HEAD_DIM = 8
+
 
 class CodecError(ValueError):
     """Raised on invalid shapes, headers, layouts, padding, or checksum failures."""
@@ -125,6 +205,14 @@ class KvEncoding(IntEnum):
     AFFINE_K8V4 = 1
     ROTATED_K4V4 = 2
     ROTATED_K4V4_L01_FP16 = 3
+    ROTATED_UNBIASED_K3V2 = 4
+    ROTATED_UNBIASED_K2V3 = 5
+    ROTATED_UNBIASED_K2V2 = 6
+
+    @property
+    def requires_schema_v2(self) -> bool:
+        """True when the encoding only exists in ``MAGKV02\\0`` framing."""
+        return self is KvEncoding.ROTATED_K4V4_L01_FP16 or self in _SUB3BIT_KV_BITS
 
     @property
     def cli_name(self) -> str:
@@ -133,6 +221,9 @@ class KvEncoding(IntEnum):
             KvEncoding.AFFINE_K8V4: "k8v4",
             KvEncoding.ROTATED_K4V4: "k4v4",
             KvEncoding.ROTATED_K4V4_L01_FP16: "k4v4_l01",
+            KvEncoding.ROTATED_UNBIASED_K3V2: "k3v2",
+            KvEncoding.ROTATED_UNBIASED_K2V3: "k2v3",
+            KvEncoding.ROTATED_UNBIASED_K2V2: "k2v2",
         }[self]
 
     @property
@@ -142,6 +233,9 @@ class KvEncoding(IntEnum):
             KvEncoding.AFFINE_K8V4: "affine_k8_uniform_v4",
             KvEncoding.ROTATED_K4V4: "rotated_k4_uniform_v4",
             KvEncoding.ROTATED_K4V4_L01_FP16: "rotated_k4_l01_fp16_uniform_v4",
+            KvEncoding.ROTATED_UNBIASED_K3V2: "rotated_unbiased_k3_v2",
+            KvEncoding.ROTATED_UNBIASED_K2V3: "rotated_unbiased_k2_v3",
+            KvEncoding.ROTATED_UNBIASED_K2V2: "rotated_unbiased_k2_v2",
         }[self]
 
     def group_size_for(self, head_dim: int) -> int:
@@ -168,12 +262,27 @@ class KvEncoding(IntEnum):
             "k4v4_l01_fp16": cls.ROTATED_K4V4_L01_FP16,
             "rotated_k4v4_l01": cls.ROTATED_K4V4_L01_FP16,
             "rotated_k4v4_l01_fp16": cls.ROTATED_K4V4_L01_FP16,
+            "k3v2": cls.ROTATED_UNBIASED_K3V2,
+            "rotated_unbiased_k3v2": cls.ROTATED_UNBIASED_K3V2,
+            "k2v3": cls.ROTATED_UNBIASED_K2V3,
+            "rotated_unbiased_k2v3": cls.ROTATED_UNBIASED_K2V3,
+            "k2v2": cls.ROTATED_UNBIASED_K2V2,
+            "rotated_unbiased_k2v2": cls.ROTATED_UNBIASED_K2V2,
         }
         if norm not in mapping:
             raise CodecError(
-                f"invalid KV encoding '{value}' (expected fp16, k8v4, k4v4, or k4v4_l01)"
+                f"invalid KV encoding '{value}' "
+                "(expected fp16, k8v4, k4v4, k4v4_l01, k3v2, k2v3, or k2v2)"
             )
         return mapping[norm]
+
+
+# ``encoding -> (key bits, value bits)`` for the sub-3-bit Unbiased-IP family.
+_SUB3BIT_KV_BITS: dict[KvEncoding, tuple[int, int]] = {
+    KvEncoding.ROTATED_UNBIASED_K3V2: (3, 2),
+    KvEncoding.ROTATED_UNBIASED_K2V3: (2, 3),
+    KvEncoding.ROTATED_UNBIASED_K2V2: (2, 2),
+}
 
 
 class ModelProfile(StrEnum):
@@ -297,6 +406,17 @@ class KvShape:
                     raise CodecError(
                         f"fp16_k_layers ({eff_fp16_layers}) exceeds num_layers ({self.num_layers})"
                     )
+        elif encoding in _SUB3BIT_KV_BITS:
+            if self.head_dim < MIN_SUB3BIT_HEAD_DIM or not _is_power_of_two(self.head_dim):
+                raise CodecError(
+                    f"{encoding.cli_name} requires power-of-2 head_dim >= "
+                    f"{MIN_SUB3BIT_HEAD_DIM}, got {self.head_dim}"
+                )
+            if self.head_dim > MAX_ROTATED_HEAD_DIM:
+                raise CodecError(
+                    f"{encoding.cli_name} head_dim ({self.head_dim}) exceeds max rotated "
+                    f"head_dim {MAX_ROTATED_HEAD_DIM}"
+                )
         return eff_fp16_layers
 
     def dense_bytes(self) -> int:
@@ -323,6 +443,11 @@ class KvShape:
         if encoding is KvEncoding.ROTATED_K4V4:
             half = vecs * (d // 2)
             return half, half, vecs * 6, 0
+        if encoding in _SUB3BIT_KV_BITS:
+            k_bits, v_bits = _SUB3BIT_KV_BITS[encoding]
+            # Per-vector FP16 scales for K and V (4 B/vec) plus FP16 per-(layer, kv_head) mu_k.
+            mu_k_bytes = self.num_layers * self.num_kv_heads * d * 2
+            return vecs * (d * k_bits // 8), vecs * (d * v_bits // 8), vecs * 4 + mu_k_bytes, 0
 
         # RotatedK4V4_L01Fp16: first `eff` layers K in raw FP16, remaining K rotated 4-bit.
         k_fp16_vecs = eff * self.num_kv_heads * self.seq_len
@@ -521,6 +646,8 @@ def _estimate_decode_working_bytes(
         # Include D x D float32 Hadamard matrix when rotated layers are present.
         hadamard_bytes = shape.head_dim * shape.head_dim * 4 if k_rot_layers > 0 else 0
         return dense + hadamard_bytes
+    if encoding in _SUB3BIT_KV_BITS:
+        return dense + shape.head_dim * shape.head_dim * 4
     return dense
 
 
@@ -645,6 +772,193 @@ def _rotated_k4_dequantize(
     return np.clip(x_hat, -FP16_MAX, FP16_MAX).astype(np.float16)
 
 
+def _pack_sub3bit_codes(codes: NDArray[np.uint8], bits: int) -> bytes:
+    """Pack ``(n, D)`` 2- or 3-bit codes, one contiguous record per vector.
+
+    Record layout: ``D/4`` bytes holding code bits 0..1 (element ``i`` in byte
+    ``i // 4`` at bit ``2 * (i % 4)``), followed for 3-bit codes by ``D/8``
+    bytes holding code bit 2 (element ``i`` in byte ``i // 8`` at bit ``i % 8``).
+    """
+    n, head_dim = codes.shape
+    low = (codes & np.uint8(3)).reshape(n, head_dim // 4, 4)
+    plane2 = (
+        low[..., 0]
+        | (low[..., 1] << np.uint8(2))
+        | (low[..., 2] << np.uint8(4))
+        | (low[..., 3] << np.uint8(6))
+    )
+    if bits == 2:
+        return plane2.tobytes()
+    plane1 = np.packbits(codes >> np.uint8(2), axis=-1, bitorder="little")
+    return np.concatenate([plane2, plane1], axis=-1).tobytes()
+
+
+def _unpack_sub3bit_codes(
+    buf: bytes | memoryview,
+    n: int,
+    head_dim: int,
+    bits: int,
+) -> NDArray[np.uint8]:
+    """Inverse of :func:`_pack_sub3bit_codes`; returns ``(n, D)`` code indices."""
+    raw = np.frombuffer(buf, dtype=np.uint8).reshape(n, head_dim * bits // 8)
+    plane2 = raw[:, : head_dim // 4]
+    codes = np.empty((n, head_dim), dtype=np.uint8)
+    for lane in range(4):
+        codes[:, lane::4] = (plane2 >> np.uint8(2 * lane)) & np.uint8(3)
+    if bits == 3:
+        msb = np.unpackbits(raw[:, head_dim // 4 :], axis=-1, bitorder="little")
+        codes |= msb << np.uint8(2)
+    return codes
+
+
+def _center_keys(layer_keys: NDArray[Any]) -> tuple[NDArray[np.float32], NDArray[np.float16]]:
+    """Center one layer ``(H_kv, S, D)`` by its FP16 per-head token mean ``mu_k``.
+
+    Returns ``(k_centered_f32, mu_k_fp16)`` where ``mu_k_fp16`` has shape
+    ``(H_kv, D)`` and ``k_centered_f32 = K - mu_k_fp16`` in float32, so the
+    exact FP16 mean carried on the wire is what was subtracted before rotation.
+    """
+    f32 = _clamp_fp16_f32(layer_keys)
+    mu_f64 = f32.mean(axis=1, dtype=np.float64)
+    mu_fp16 = np.clip(mu_f64, -float(FP16_MAX), float(FP16_MAX)).astype(np.float16)
+    centered = f32 - mu_fp16[:, None, :].astype(np.float32)
+    return centered, mu_fp16
+
+
+def _lloyd_max_rotated_quantize(
+    x: NDArray[np.float32],
+    *,
+    bits: int,
+    unbiased: bool,
+) -> tuple[bytes, bytes]:
+    """Rotate and quantize finite ``(..., D)`` vectors to ``(packed_codes, fp16_scales)``.
+
+    ``unbiased=True`` selects ``||x||^2 / <x_rot, c>``; otherwise the L2
+    scale ``<x_rot, c> / ||c||^2``. Zero-norm vectors get scale ``0``.
+    """
+    head_dim = x.shape[-1]
+    centroids = _LLOYD_MAX_BY_BITS[bits]
+    midpoints = (centroids[:-1] + centroids[1:]) * np.float32(0.5)
+    flat = x.reshape(-1, head_dim)
+    rot = ((flat * splitmix64_signs(head_dim)) @ hadamard_matrix(head_dim)).astype(np.float64)
+    rms = np.sqrt(np.mean(rot * rot, axis=-1))
+    nonzero = rms > 0.0
+    z = rot / np.where(nonzero, rms, 1.0)[:, None]
+    codes = np.searchsorted(midpoints, z, side="right").astype(np.uint8)
+    c = centroids.astype(np.float64)[codes]
+    zc = np.sum(z * c, axis=-1)
+    num = np.sum(z * z, axis=-1) if unbiased else zc
+    den = zc if unbiased else np.sum(c * c, axis=-1)
+    active = nonzero & (den > np.finfo(np.float32).eps)
+    scale = np.where(active, rms * num / np.where(active, den, 1.0), 0.0)
+    scale_f16 = np.clip(scale, 0.0, float(FP16_MAX)).astype(np.float16)
+    return _pack_sub3bit_codes(codes, bits), scale_f16.tobytes()
+
+
+def _lloyd_max_rotated_dequantize(
+    packed: bytes | memoryview,
+    scales: NDArray[np.float16],
+    *,
+    head_dim: int,
+    bits: int,
+    clip: bool = True,
+) -> NDArray[np.float32]:
+    """Reconstruct ``(n, D)`` vectors from packed codes and validated FP16 scales."""
+    codes = _unpack_sub3bit_codes(packed, scales.size, head_dim, bits)
+    x_rot = _LLOYD_MAX_BY_BITS[bits][codes] * scales.astype(np.float32)[:, None]
+    out: NDArray[np.float32] = np.asarray(
+        (x_rot @ hadamard_matrix(head_dim)) * splitmix64_signs(head_dim), dtype=np.float32
+    )
+    return np.clip(out, -FP16_MAX, FP16_MAX) if clip else out
+
+
+def _encode_sub3bit_slabs(
+    keys: NDArray[Any],
+    values: NDArray[Any],
+    encoding: KvEncoding,
+) -> tuple[bytes, bytes, bytes]:
+    """Encode layer by layer so float temporaries stay bounded to one layer.
+
+    Metadata slab layout (little-endian FP16):
+    1. ``k_scales``: ``(L, H_kv, S)`` per-vector key scales (``2 * L * H_kv * S`` B)
+    2. ``v_scales``: ``(L, H_kv, S)`` per-vector value scales (``2 * L * H_kv * S`` B)
+    3. ``mu_k``: ``(L, H_kv, D)`` per-layer, per-head key means (``2 * L * H_kv * D`` B)
+    """
+    k_bits, v_bits = _SUB3BIT_KV_BITS[encoding]
+    k_codes: list[bytes] = []
+    v_codes: list[bytes] = []
+    k_scales: list[bytes] = []
+    v_scales: list[bytes] = []
+    mu_ks: list[bytes] = []
+    for layer in range(keys.shape[0]):
+        k_centered, mu_k_f16 = _center_keys(keys[layer])
+        kc, ks = _lloyd_max_rotated_quantize(k_centered, bits=k_bits, unbiased=True)
+        vc, vs = _lloyd_max_rotated_quantize(
+            _clamp_fp16_f32(values[layer]), bits=v_bits, unbiased=False
+        )
+        k_codes.append(kc)
+        k_scales.append(ks)
+        v_codes.append(vc)
+        v_scales.append(vs)
+        mu_ks.append(np.ascontiguousarray(mu_k_f16, dtype=np.float16).tobytes())
+    return b"".join(k_codes), b"".join(v_codes), b"".join(k_scales + v_scales + mu_ks)
+
+
+def _decode_sub3bit_slabs(
+    encoding: KvEncoding,
+    shape: KvShape,
+    key_slab: bytes | memoryview,
+    value_slab: bytes | memoryview,
+    meta_slab: bytes | memoryview,
+) -> KvTensors:
+    k_bits, v_bits = _SUB3BIT_KV_BITS[encoding]
+    per_layer = shape.num_kv_heads * shape.seq_len
+    total_vecs = shape.num_layers * per_layer
+    scales_bytes = total_vecs * 4
+    mu_bytes = shape.num_layers * shape.num_kv_heads * shape.head_dim * 2
+    if len(meta_slab) != scales_bytes + mu_bytes:
+        raise CodecError(
+            f"{encoding.cli_name} meta slab length mismatch: "
+            f"expected {scales_bytes + mu_bytes}, got {len(meta_slab)}"
+        )
+    scales = np.frombuffer(meta_slab[:scales_bytes], dtype=np.float16)
+    if not np.all(np.isfinite(scales)) or np.any(scales < 0):
+        raise CodecError(f"{encoding.cli_name} meta slab holds a non-finite or negative scale")
+    mu_k = np.frombuffer(meta_slab[scales_bytes:], dtype=np.float16).reshape(
+        shape.num_layers, shape.num_kv_heads, 1, shape.head_dim
+    )
+    if not np.all(np.isfinite(mu_k)):
+        raise CodecError(f"{encoding.cli_name} meta slab holds a non-finite key mean (mu_k)")
+    layer_shape = (shape.num_kv_heads, shape.seq_len, shape.head_dim)
+    k_scales = scales[:total_vecs]
+    v_scales = scales[total_vecs:]
+    k_stride = per_layer * (shape.head_dim * k_bits // 8)
+    v_stride = per_layer * (shape.head_dim * v_bits // 8)
+    keys = np.empty((shape.num_layers, *layer_shape), dtype=np.float16)
+    values = np.empty_like(keys)
+    for layer in range(shape.num_layers):
+        vec = slice(layer * per_layer, (layer + 1) * per_layer)
+        k_centered_hat = _lloyd_max_rotated_dequantize(
+            key_slab[layer * k_stride : (layer + 1) * k_stride],
+            k_scales[vec],
+            head_dim=shape.head_dim,
+            bits=k_bits,
+            clip=False,
+        ).reshape(layer_shape)
+        keys[layer] = np.clip(
+            k_centered_hat + mu_k[layer].astype(np.float32),
+            -FP16_MAX,
+            FP16_MAX,
+        )
+        values[layer] = _lloyd_max_rotated_dequantize(
+            value_slab[layer * v_stride : (layer + 1) * v_stride],
+            v_scales[vec],
+            head_dim=shape.head_dim,
+            bits=v_bits,
+        ).reshape(layer_shape)
+    return KvTensors(keys=keys, values=values)
+
+
 def encode_slabs(
     keys: NDArray[Any],
     values: NDArray[Any],
@@ -681,6 +995,10 @@ def encode_slabs(
         v_codes, v_meta = _affine_quantize(v_arr, group_size=head_dim, levels=15)
         meta_bytes = k_rms_bytes + np.ascontiguousarray(v_meta, dtype=np.float16).tobytes()
         return shape, k_bytes, _pack_u4(v_codes), meta_bytes, 0
+
+    if encoding in _SUB3BIT_KV_BITS:
+        k_bytes, v_bytes, meta_bytes = _encode_sub3bit_slabs(k_arr, v_arr, encoding)
+        return shape, k_bytes, v_bytes, meta_bytes, 0
 
     # RotatedK4V4_L01Fp16: exact lossless FP16 K for layers [0..eff), rotated K4 for [eff..L).
     k_fp16_part = np.ascontiguousarray(_clamp_fp16_f32(k_arr[:eff]), dtype=np.float16).tobytes()
@@ -756,6 +1074,9 @@ def decode_slabs(
         values = _affine_dequantize(v_codes, v_meta, group_size=s.head_dim)
         return KvTensors(keys=keys, values=values)
 
+    if header.encoding in _SUB3BIT_KV_BITS:
+        return _decode_sub3bit_slabs(header.encoding, s, key_slab, value_slab, meta_slab)
+
     # RotatedK4V4_L01Fp16
     eff = header.fp16_k_layers
     k_fp16_bytes = eff * s.num_kv_heads * s.seq_len * s.head_dim * 2
@@ -801,6 +1122,16 @@ def _compute_v2_crc32c(frame: bytes | bytearray | memoryview) -> int:
     return crc32c_parts((mv[:_OFF_DIGEST], mv[_OFF_RESERVED:HEADER_LEN], mv[HEADER_LEN:]))
 
 
+def _require_schema_for(encoding: KvEncoding, wire_version: int) -> None:
+    if wire_version == SCHEMA_V1 and encoding.requires_schema_v2:
+        name = (
+            "RotatedK4V4_L01Fp16"
+            if encoding is KvEncoding.ROTATED_K4V4_L01_FP16
+            else encoding.cli_name
+        )
+        raise CodecError(f"MAGKV01 does not support {name}; use wire_version=2")
+
+
 def pack_frame_from_slabs(
     encoding: KvEncoding,
     model_hash: bytes,
@@ -821,6 +1152,7 @@ def pack_frame_from_slabs(
         raise CodecError("MAGKV01 does not support RotatedK4V4_L01Fp16; use wire_version=2")
     if wire_version not in (SCHEMA_V1, SCHEMA_V2):
         raise CodecError(f"unsupported wire_version: {wire_version}")
+    _require_schema_for(encoding, wire_version)
     if wire_version == SCHEMA_V2 and checksum_mode is ChecksumMode.NONE and not allow_unverified:
         raise CodecError(
             "MAGKV02 ChecksumMode.NONE is disallowed by default; "
@@ -903,6 +1235,7 @@ def encode_kv_frame(
 ) -> bytes:
     """Encode K/V tensors into a complete ``MAGKV01\\0`` or ``MAGKV02\\0`` wire frame."""
     enc = KvEncoding.parse(encoding)
+    _require_schema_for(enc, wire_version)
     if wire_version == SCHEMA_V2 and checksum_mode is ChecksumMode.NONE and not allow_unverified:
         raise CodecError(
             "MAGKV02 ChecksumMode.NONE is disallowed by default; "
@@ -965,6 +1298,8 @@ def parse_header(
 
     if schema_version == SCHEMA_V1 and encoding is KvEncoding.ROTATED_K4V4_L01_FP16:
         raise CodecError("MAGKV01 does not permit encoding id 3 (RotatedK4V4_L01Fp16)")
+    if schema_version == SCHEMA_V1 and encoding.requires_schema_v2:
+        raise CodecError(f"MAGKV01 does not permit encoding id {raw_enc} ({encoding.cli_name})")
 
     model_hash = bytes(mv[_OFF_MODEL_HASH : _OFF_MODEL_HASH + 32])
     (
@@ -1687,7 +2022,8 @@ class KvChunkAssembler:
         else:
             first = self._first_meta
             first_hdr = self._first_header
-            assert first_hdr is not None
+            if first_hdr is None:
+                raise CodecError("assembler state is missing the first chunk header")
             if (
                 meta.chunk_count != first.chunk_count
                 or meta.total_num_layers != first.total_num_layers
@@ -1712,7 +2048,8 @@ class KvChunkAssembler:
             view.meta_slab,
             max_decoded_bytes=self._max_decoded_bytes,
         )
-        assert self._out_keys is not None and self._out_values is not None
+        if self._out_keys is None or self._out_values is None:
+            raise CodecError("assembler output buffers are not allocated")
         s = meta.layer_start
         e = s + meta.layer_count
         self._out_keys[s:e] = chunk_tensors.keys
@@ -1742,7 +2079,8 @@ class KvChunkAssembler:
             raise CodecError(
                 f"incomplete layer coverage: received {self._next_layer}/{first.total_num_layers}"
             )
-        assert self._out_keys is not None and self._out_values is not None
+        if self._out_keys is None or self._out_values is None:
+            raise CodecError("assembler output buffers are not allocated")
         full_shape = KvShape(
             num_layers=first.total_num_layers,
             num_kv_heads=first.num_kv_heads,
