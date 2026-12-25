@@ -33,6 +33,9 @@ fabric-prefill = "fabric.prefill_worker:main"
 fabric-decode = "fabric.decode_worker:main"
 fabric-bench = "fabric.bench:main"
 
+[project.entry-points."boylenet.ecosystem.v1"]
+fabric = "fabric.ecosystem:get_capability"
+
 [tool.setuptools.packages.find]
 include = ["fabric*"]
 

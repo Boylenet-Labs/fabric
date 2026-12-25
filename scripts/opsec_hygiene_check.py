@@ -61,6 +61,10 @@ def scan_tree(root: Path) -> list[str]:
         for name in sorted(files):
             path = Path(cur) / name
             rel = path.relative_to(root).as_posix()
+            if rel == ".git" and not path.is_symlink() and path.is_file():
+                gitdir_lines = path.read_bytes().splitlines()
+                if len(gitdir_lines) == 1 and gitdir_lines[0].startswith(b"gitdir: "):
+                    continue
             if path.is_symlink():
                 target = os.readlink(path)
                 if os.path.isabs(target):
