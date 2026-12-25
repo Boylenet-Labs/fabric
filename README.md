@@ -13,7 +13,8 @@ Validated `<=256 MiB` Chunked Transport -> Decode**.
   `S=4096` `FP16` snapshots stream as validated `2 × 14-layer` `MAGKV02\0` chunks).
 - **Zero-copy GPU codec:** Fused Triton `sm_75+` kernels (with pure PyTorch
   CUDA/CPU fallback) producing **byte-for-byte identical `MAGKV02\0` wire frames**
-  to the NumPy CPU reference (`32/32` tests across `D ∈ {64, 128, 256, 512}`).
+  to the NumPy CPU reference for encodings `0–3` (`32/32` tests across
+  `D ∈ {64, 128, 256, 512}`).
 - **Honest transport status:** Live dual-T4 benchmarks run over direct 10GbE
   MTU 9000 TCP (`FABTCP02` / `FABCHK01`). Native 25GbE `RoCEv2` Arms 4–7 fail
   closed as **`BLOCKED_TOPOLOGY_AND_STUB`** with **zero silent TCP fallback**.
@@ -40,6 +41,71 @@ CPUs without SHA-NI capped `mag-roce-kv-bench` TCP throughput to `~155 MB/s`
 (`~0.58 Gbps` end-to-end). `MAGKV02\0` puts SSE4.2 hardware Castagnoli CRC32C
 inline on the critical path (`fabric/_crc32c.c`) and moves optional BLAKE3 or
 SHA-256 verification onto an off-path background thread pool.
+
+## Sub-3-Bit Unbiased-IP Wire Codecs (`MAGKV02\0` only)
+
+Encodings `4`–`6` rotate every vector with the SplitMix64 sign flip plus
+Walsh-Hadamard transform and quantize with 4- or 8-level Gaussian Lloyd-Max
+centroids, one FP16 scale per vector, plus one FP16 per-`(layer, kv_head)` key
+mean `mu_k` in the metadata slab. `MAGKV01\0` rejects them.
+
+| Codec | Wire ID | K / V bits | Per-token-head bytes (`D=128`) | Constant `mu_k` / `(L, H)` | Asymptotic shrink vs FP16 |
+| --- | :---: | :---: | ---: | ---: | ---: |
+| `RotatedUnbiasedK3V2` (`k3v2`) | `4` | 3 / 2 | `84` = (48+2) + (32+2) | `256 B` (`0.125 B/kv` @ `S=2048`) | `6.10×` |
+| `RotatedUnbiasedK2V3` (`k2v3`) | `5` | 2 / 3 | `84` = (32+2) + (48+2) | `256 B` (`0.125 B/kv` @ `S=2048`) | `6.10×` |
+| `RotatedUnbiasedK2V2` (`k2v2`) | `6` | 2 / 2 | `68` = (32+2) + (32+2) | `256 B` (`0.125 B/kv` @ `S=2048`) | `7.53×` |
+
+Shrink figures exclude the 192-byte header and 64-byte slab padding (`mu_k`
+adds `2 × D` bytes per `(layer, kv_head)`, i.e. `0.125 B/kv` at `S=2048` and
+`0.0005 B/kv` at `512K`, giving `6.09×` / `6.09×` / `7.52×` at `S=2048`).
+2-bit codes pack 4 per byte (`D/4` bytes); 3-bit codes are a 2-bit plane of
+the low bits (`D/4`) followed by a 1-bit plane of the high bit (`D/8`).
+
+> **No model-quality claim.** `ΔPPL`, greedy match and latency have **not** been
+> measured for encodings `4`–`6` on any model. The evidence in this repository
+> is synthetic (`tests/test_kv_codec_sub3bit.py`). Do not extrapolate from the
+> measured table above.
+
+**Per-head key mean-centering with wire `mu_k` restoration (autoregressive-safe).**
+Before rotation, keys are centered per `(layer, kv_head)` by subtracting the
+FP16 token mean `mu_k_fp16 = mean_t(K).astype(fp16)` in FP32 so a large
+`k_proj` bias or DC offset consumes zero quantization bits. `mu_k_fp16` is
+carried in the `MAGKV02\0` metadata slab right after the per-vector K/V scales,
+and the decoder adds it back (`K_hat = K_centered_hat + mu_k_fp16`) to restore
+the exact original uncentered coordinate frame. Decoded prefill keys therefore
+work end-to-end for both attention and autoregressive decode generation (newly
+appended uncentered keys share the same frame in `fabric-decode` and the
+benchmark runners). Values are never centered.
+
+**Lossy, with a stated trade-off.** With `rho = cos(k, c)` between a rotated
+vector and its code (`rho² ≈ 0.88` at 2 bits, `0.97` at 3 bits on Gaussian
+data):
+
+- Keys use the Unbiased-IP scale `||k||² / <k, c>`: `<k, k̂> = ||k||²` up to
+  FP16 rounding, so inner products are not systematically shrunk. The price is
+  an RMS norm of `1/rho` times the original (`1/rho²` second moment) and more
+  squared error.
+- Values use the L2/MMSE scale `<v, c> / ||c||²`: least squared error, inner
+  products along `v` shrunk by `rho²`.
+- Unbiasedness for arbitrary queries is exact only in expectation over a
+  uniformly random rotation; the fixed sign-Hadamard rotation approximates it.
+
+**Spend the extra bit on keys.** `k3v2` and `k2v3` are the same size, but only
+key error enters the attention logits. On synthetic isotropic keys (`D=128`,
+256 keys, 3 seeds) `k3v2` had about half the logit RMSE and under 30% of the
+attention KL of `k2v3` (KL `≈0.12` vs `≈0.42`).
+
+**Prior art.** The estimator ideas are not new here: random rotation with
+per-vector unbiasing scales comes from [EDEN](https://arxiv.org/abs/2108.08842)
+(ICML 2022, building on DRIVE) and [RaBitQ](https://arxiv.org/abs/2405.12497)
+(SIGMOD 2024). [RaBitQCache](https://arxiv.org/abs/2606.31519) (ICML 2026)
+applies rotated binary quantization to the KV cache as a sparse-attention proxy,
+and [TurboQuant](https://arxiv.org/abs/2504.19874) (ICLR 2026) applies rotation
+plus scalar quantization to KV-cache compression. No parity with any of those
+implementations is claimed.
+
+There are no Triton or PyTorch kernels for `4`–`6`: `fabric.kv_codec_gpu` runs
+the NumPy reference on the host and reports backend `numpy`.
 
 ## Standalone Tesla T4 GPU-Codec Microbenchmark (`Qwen3-1.7B`, `L=28, H=8, D=128`)
 
@@ -348,7 +414,8 @@ Sanitized, hash-verified multi-system follow-up results are documented in [`docs
   checked `NULL`/`EINVAL` entrypoints, aborting unchecked wrappers, slicing-by-8
   and pure-Python fallbacks, plus `AsyncDigestVerifier`.
 - `fabric/kv_codec.py`: Zero-GPU NumPy reference for `DenseFp16`, `AffineK8V4`,
-  `RotatedK4V4`, and `RotatedK4V4_L01Fp16`, strict `MAGKV01\0` / `MAGKV02\0`
+  `RotatedK4V4`, `RotatedK4V4_L01Fp16`, and the Unbiased-IP `k3v2` / `k2v3` /
+  `k2v2` codecs, strict `MAGKV01\0` / `MAGKV02\0`
   192-byte cacheline-aligned framing, balanced `plan_kv_chunks` (`<=256 MiB`),
   and fail-closed `KvChunkAssembler`.
 - `fabric/kv_codec_gpu.py`: Lazy-imported PyTorch CUDA + fused Triton `sm_75+`
