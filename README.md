@@ -365,6 +365,10 @@ Sanitized, hash-verified multi-system follow-up results are documented in [`docs
   PyTorch/Transformers mode (`codec_device="cuda"`).
 - `fabric/observatory_emitter.py`: Optional non-blocking JSON/HTTPS telemetry
   emitter (disabled by default via `--observatory-url ""`).
+- `fabric/ring_guard.py`: Pure-stdlib unidirectional ring mesh reboot-pause
+  safety validator, partition-free failover simulator (Tarjan SCC, widest-path
+  bottleneck bandwidth, SRLG fate-sharing, and KV-flow capacity checks), and
+  deterministic SHA-256 maintenance planner (`fabric.ring_maintenance_plan.v1`).
 - `rust/kv_v2_compat.rs`: Rust wire-format compatibility definitions mirroring
   `MAGKV01\0` / `MAGKV02\0`.
 
