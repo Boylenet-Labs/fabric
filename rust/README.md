@@ -1,8 +1,22 @@
 # Rust Wire Compatibility (`MAGKV01\0` / `MAGKV02\0`)
 
-`kv_v2_compat.rs` defines the exact Rust constants, enum discriminants, flags
-bit-layout, and slab sizing formula matching `fabric/kv_codec.py` and the
-upstream `mag-roce-kv` RC-QP `RDMA_WRITE_WITH_IMM` transport prototype.
+`kv_v2_compat.rs` defines the exact zero-dependency Rust constants, enum
+discriminants, flags bit-layout, slab sizing formula, Castagnoli CRC32C
+(`0x82F63B78`), FIPS 180-4 SHA-256, and strict header/frame verification
+matching `fabric/kv_codec.py`.
+
+`mag_roce_kv_interop.rs` wraps `kv_v2_compat.rs` into a std-only CLI harness
+used by CI to run `tests/test_rust_interop.py` un-skipped against a compiled
+Rust binary:
+- `--mode server --transport tcp`: accepts cleartext loopback `MAGTCP01`
+  frames carrying `MAGKV01\0` payloads and returns length-prefixed JSON receipts.
+- `--mode verify --input <path|->`: strictly verifies `MAGKV01\0` and
+  `MAGKV02\0` frames (encodings `0..=6`, 64-byte alignment, zero padding,
+  SHA-256 / CRC32C, and policy flags).
+- `--mode crc32c --input <path|->`: streaming Castagnoli CRC32C cross-check.
+- `--mode self-test`: built-in positive and negative control checks.
+- `--mode probe`: fails closed (`UNAVAILABLE`, exit `2`) because this harness
+  does **not** implement RC-QP RoCEv2 RDMA transport (zero silent TCP fallback).
 
 Key upgrade from `MAGKV01\0` -> `MAGKV02\0`:
 - Keeps offsets `0..128` and `160..192` identical (zero-friction migration).
@@ -14,14 +28,21 @@ Key upgrade from `MAGKV01\0` -> `MAGKV02\0`:
 - Adds v2-only encodings `4 = RotatedUnbiasedK3V2`, `5 = RotatedUnbiasedK2V3`
   and `6 = RotatedUnbiasedK2V2`, whose metadata slab carries per-vector FP16
   K/V scales (`4 * vecs` bytes) plus per-`(layer, kv_head)` FP16 key means
-  `mu_k` (`2 * num_layers * num_kv_heads * head_dim` bytes) (slab sizing only;
-  no Rust encoder/decoder).
+  `mu_k` (`2 * num_layers * num_kv_heads * head_dim` bytes) (slab sizing and
+  header verification only; no Rust encoder/decoder).
 
-Slab sizing unit tests: `rustc --test --edition 2021 rust/kv_v2_compat.rs -o /tmp/kv_v2 && /tmp/kv_v2`.
-
-To run the live Python <-> Rust `MAGKV01\0` binary interoperability test against
-a compiled `mag-roce-kv-bench` binary:
+Unit tests and CLI build:
 
 ```sh
-FABRIC_MAG_ROCE_BIN=/path/to/mag-roce-kv-bench pytest -v tests/test_rust_interop.py
+rustc --test --edition 2021 -D warnings rust/kv_v2_compat.rs -o /tmp/kv_v2_compat_test && /tmp/kv_v2_compat_test
+rustc --test --edition 2021 -D warnings rust/mag_roce_kv_interop.rs -o /tmp/mag_roce_kv_interop_test && /tmp/mag_roce_kv_interop_test
+rustc --edition 2021 -O -D warnings rust/mag_roce_kv_interop.rs -o /tmp/mag-roce-kv-interop
+/tmp/mag-roce-kv-interop --mode self-test
+```
+
+To run the live Python <-> Rust `MAGKV01\0`, `MAGKV02\0`, and `CRC32C`
+interoperability tests:
+
+```sh
+FABRIC_MAG_ROCE_BIN=/tmp/mag-roce-kv-interop pytest -v tests/test_rust_interop.py
 ```
