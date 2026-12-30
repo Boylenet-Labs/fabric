@@ -15,6 +15,8 @@ import os
 import selectors
 import struct
 import subprocess
+import sys
+import time
 
 import numpy as np
 import pytest
@@ -41,18 +43,55 @@ def _rust_bin() -> str | None:
 
 def _readline_with_timeout(proc: subprocess.Popen[str], timeout_s: float = 10.0) -> str:
     assert proc.stdout is not None
+    fd = proc.stdout.fileno()
+    deadline = time.monotonic() + timeout_s
+    buf = bytearray()
     sel = selectors.DefaultSelector()
-    sel.register(proc.stdout, selectors.EVENT_READ)
+    sel.register(fd, selectors.EVENT_READ)
     try:
-        events = sel.select(timeout=timeout_s)
-        if not events:
-            raise TimeoutError(f"rust server did not emit startup JSON within {timeout_s}s")
-        line = proc.stdout.readline()
-        if not line:
-            raise RuntimeError("rust server exited before emitting startup JSON")
-        return line
+        while True:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0.0:
+                raise TimeoutError(
+                    f"rust server did not emit complete startup JSON line within {timeout_s}s"
+                )
+            events = sel.select(timeout=remaining)
+            if not events:
+                raise TimeoutError(
+                    f"rust server did not emit complete startup JSON line within {timeout_s}s"
+                )
+            chunk = os.read(fd, 1)
+            if not chunk:
+                raise RuntimeError("rust server exited before emitting startup JSON line")
+            buf.extend(chunk)
+            if chunk == b"\n":
+                return buf.decode("utf-8")
+            if len(buf) > 65536:
+                raise RuntimeError("rust server startup output exceeded 65536 bytes")
     finally:
         sel.close()
+
+
+def test_readline_with_timeout_handles_partial_line() -> None:
+    proc = subprocess.Popen(
+        [
+            sys.executable,
+            "-c",
+            "import sys, time; sys.stdout.write('{\"bind\":'); sys.stdout.flush(); time.sleep(5)",
+        ],
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+    )
+    try:
+        t0 = time.monotonic()
+        with pytest.raises(TimeoutError):
+            _readline_with_timeout(proc, timeout_s=0.15)
+        assert time.monotonic() - t0 < 1.0
+    finally:
+        if proc.poll() is None:
+            proc.kill()
+            proc.wait(timeout=5.0)
 
 
 def _make_kv(shape: KvShape, seed: int = 17) -> tuple[np.ndarray, np.ndarray]:
@@ -482,3 +521,13 @@ def test_rust_self_test_and_rocev2_fail_closed() -> None:
     )
     assert srv_ib.returncode != 0
     assert "--ib-dev" in json.loads(srv_ib.stdout)["error"]
+
+    srv_zc = subprocess.run(
+        [bin_path, "--mode", "server", "--transport", "tcp_zerocopy", "--bind", "127.0.0.1:0"],
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=10.0,
+    )
+    assert srv_zc.returncode != 0
+    assert "unsupported transport" in json.loads(srv_zc.stdout)["error"].lower()
