@@ -24,6 +24,18 @@ Validated `<=256 MiB` Chunked Transport -> Decode**.
   MTU 9000 TCP (`FABTCP02` / `FABCHK01`). Native 25GbE `RoCEv2` Arms 4–7 fail
   closed as **`BLOCKED_TOPOLOGY_AND_STUB`** with **zero silent TCP fallback**.
 
+## Benchmark Summary
+
+Configuration-specific min–max speedup ranges from [`live_receipts/dual_t4_gpu_codec_ab.json`](live_receipts/dual_t4_gpu_codec_ab.json) (**ENC** = encode/compress, **DEC** = decode/decompress; larger is better). These are measured single-card/dual-card hardware ranges across tested configurations, not confidence intervals, CPU CI results, or end-to-end serving speedups.
+
+| Benchmark group | Comparison (`T_baseline / T_candidate`) | Scope | ENC speedup | DEC speedup | Notes |
+| --- | --- | --- | ---: | ---: | --- |
+| **Compressed codec** (`k8v4`, `k4v4_l01`, `S ∈ {2048, 4096}`) | PyTorch CUDA → fused Triton `sm_75` | Primary GPU microbench (Tesla T4, median of 5 warm runs) | **2.8–3.3×** (`2.76–3.30×`) | **2.6–3.7×** (`2.57–3.75×`) | Full ENC/DEC incl. D2H/H2D/CRC32C; Q+D kernels **13.0–16.8×** |
+| **FP16 baseline** (`DenseFp16`, `S=2048`) | PyTorch CUDA → fused Triton `sm_75` | Control config (Tesla T4 microbench) | **1.11×** (`65.01 → 58.38 ms`) | **1.00×** (`21.31 → 21.32 ms`) | Uncompressed control config; keep separate from compressed-codec gains |
+| **CPU reference** (live dual-T4 A/B, `n=10` pairs) | NumPy host → fused Triton GPU codec | Secondary cross-environment result | **43×–1,363×** (`43.34–1,362.73×`) | **1.6×–438.7×** (`1.58–438.67×`) | Separate CPU-vs-GPU comparison; do not merge with PyTorch CUDA ratios |
+
+> **Reporting rules:** Keep the **PyTorch CUDA** primary microbenchmark (`2.8–3.3× ENC / 2.6–3.7× DEC`), the **FP16 control** (`1.11× ENC / 1.00× DEC`), and the secondary **NumPy CPU reference** (`43×–1,363× ENC / 1.6×–438.7× DEC`) strictly separate. Interop verification in the hardware receipt records `32/32` checks (`8/32` FP16 raw wire-exact, `24/32` compressed within documented tolerance; `0/32` run in CPU-only CI).
+
 ## Codec Quality & Wire Sizing
 
 Measured on `Qwen/Qwen3-1.7B` FP16 (`S_ctx=2048, S_eval=512`):
@@ -519,6 +531,7 @@ fabric-prefill --transport tcp_zerocopy --connect 192.0.2.2:43900 \
 
 ## Documentation & Governance
 
+- [Boylenet Labs Portfolio](https://boylenet-labs.github.io/portfolio.html)
 - [Quick Start](docs/QUICKSTART.md)
 - [Hardware Compatibility](docs/HARDWARE_COMPATIBILITY.md)
 - [Changelog](CHANGELOG.md) · [Citation](CITATION.cff)
