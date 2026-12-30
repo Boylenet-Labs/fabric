@@ -10,19 +10,23 @@ permissions:
   contents: read
 
 jobs:
-  verify:
+  verify-matrix:
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.12", "3.13"]
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
-      - name: Setup Python
+      - name: Setup Python ${{ matrix.python-version }}
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          python-version: "3.12"
+          python-version: ${{ matrix.python-version }}
 
       - name: Install package and dev tools
         run: |
@@ -42,9 +46,27 @@ jobs:
         run: mypy fabric scripts
 
       - name: Run unit, security, and chunking tests
-        run: pytest -v
+        run: pytest -v -rs
+
+      - name: Verify Rust wire-compatibility unit tests
+        run: |
+          rustc --test --edition 2021 rust/kv_v2_compat.rs -o "$RUNNER_TEMP/kv_v2_compat_test"
+          "$RUNNER_TEMP/kv_v2_compat_test"
 
       - name: Verify dry-run 256 MiB chunk plan and CPU mock matrix
         run: |
           python3 scripts/run_live_dual_t4_fabric_bench.py --dry-run > /dev/null
           python3 scripts/run_live_dual_t4_fabric_bench.py --mock-cpu > /dev/null
+
+  verify:
+    name: verify
+    needs: [verify-matrix]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Confirm all matrix legs succeeded
+        run: |
+          result="${{ needs.verify-matrix.result }}"
+          echo "verify-matrix result: $result"
+          test "$result" = "success"

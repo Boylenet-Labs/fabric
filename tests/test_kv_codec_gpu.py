@@ -70,6 +70,7 @@ def _synthetic_kv(
 
 
 def _assert_within_fp16_lsb(a: np.ndarray, b: np.ndarray, *, max_lsb: int = 1) -> None:
+    """Assert IEEE-754 float16 arrays match within ``max_lsb`` ULPs (+0/-0 equivalent)."""
     assert a.shape == b.shape
     assert a.dtype == np.float16 and b.dtype == np.float16
     if np.array_equal(a, b):
@@ -86,6 +87,17 @@ def _assert_within_fp16_lsb(a: np.ndarray, b: np.ndarray, *, max_lsb: int = 1) -
     bo = np.where(b_zero, 0, bo)
     diff = int(np.max(np.abs(ao - bo)))
     assert diff <= max_lsb, f"max FP16 ULP diff {diff} > {max_lsb}"
+
+
+def test_assert_within_fp16_lsb_boundaries() -> None:
+    base = np.array([0.0, 1.0, -2.0], dtype=np.float16)
+    neg_zero = np.array([-0.0, 1.0, -2.0], dtype=np.float16)
+    _assert_within_fp16_lsb(base, neg_zero, max_lsb=0)
+    one_ulp = np.nextafter(base, np.float16(np.inf))
+    _assert_within_fp16_lsb(base, one_ulp, max_lsb=1)
+    two_ulp = np.nextafter(one_ulp, np.float16(np.inf))
+    with pytest.raises(AssertionError, match="max FP16 ULP diff"):
+        _assert_within_fp16_lsb(base, two_ulp, max_lsb=1)
 
 
 def test_roce_recv_snapshot_gpu_fails_closed() -> None:
@@ -175,8 +187,8 @@ def test_cuda_cpu_wire_interop_all_encodings_and_head_dims(
         assert np.array_equal(dec_c2g.keys.cpu().numpy(), ref.keys)
         assert np.array_equal(dec_c2g.values.cpu().numpy(), ref.values)
     else:
-        # Compare decoded tensors against CPU reference (<= 1 FP16 LSB; allow rare
-        # midpoint boundary flip on rotated Lloyd-Max only if cosine stays > 0.99999).
+        # Compare decoded tensors against CPU reference (<= 1 FP16 LSB on AffineK8V4 and values;
+        # rotated keys checked for matching frame length, exact L0-1 FP16 K, and rel L2 < 1e-3).
         if encoding is KvEncoding.AFFINE_K8V4:
             _assert_within_fp16_lsb(dec_g2c.keys, cpu_ref.keys, max_lsb=1)
             _assert_within_fp16_lsb(dec_g2c.values, cpu_ref.values, max_lsb=1)
@@ -190,7 +202,7 @@ def test_cuda_cpu_wire_interop_all_encodings_and_head_dims(
                 assert np.array_equal(dec_c2g.keys[:2].cpu().numpy(), ref.keys[:2])
             _assert_within_fp16_lsb(dec_g2c.values, cpu_ref.values, max_lsb=1)
             _assert_within_fp16_lsb(dec_c2g.values.cpu().numpy(), cpu_ref.values, max_lsb=1)
-            # Check K agreement (either exact / <=1 LSB or rare midpoint rounding <=1e-5 L2 drift).
+            # Check K agreement against CPU reference (relative L2 norm < 1e-3).
             gk = dec_g2c.keys.astype(np.float64)
             ck = cpu_ref.keys.astype(np.float64)
             dk = dec_c2g.keys.cpu().numpy().astype(np.float64)

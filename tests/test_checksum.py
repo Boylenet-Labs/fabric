@@ -6,6 +6,7 @@ from __future__ import annotations
 import ctypes
 import errno
 import hashlib
+import os
 import signal
 import subprocess
 import sys
@@ -55,7 +56,15 @@ def test_crc32c_detects_single_bit_flip_positive_control() -> None:
     assert mutated != baseline
 
 
+def _is_ci_env() -> bool:
+    return os.environ.get("CI", "").strip().lower() not in ("", "0", "false", "no")
+
+
 def test_crc32c_rejects_null_with_nonzero_len() -> None:
+    if not _LIB_PATH.is_file() and not _is_ci_env():
+        pytest.skip(
+            f"missing compiled CRC32C library ({_LIB_PATH}); run `make crc32c` first"
+        )
     assert _LIB_PATH.is_file(), f"missing compiled CRC32C library: {_LIB_PATH}"
     lib = ctypes.CDLL(str(_LIB_PATH), use_errno=True)
     for sym_name in ("fabric_crc32c_update_checked", "fabric_crc32c_slice8_update_checked"):

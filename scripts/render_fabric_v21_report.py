@@ -890,9 +890,20 @@ def _render_quality_t4_md(quality: dict[str, Any]) -> str:
             f"| `{w['workload_id']}` | {w['seq_len']} | `{w['encoding']}` | {ch} | "
             f"`ok` | {score} | {m128} | {degen} |"
         )
+    eval_token_counts = sorted({
+        int(p["eval_tokens"])
+        for p in quality.get("ppl_sweep", [])
+        if p.get("status") == "ok" and "eval_tokens" in p
+    })
+    if len(eval_token_counts) == 1:
+        ppl_col = f"Held-Out PPL (`eval_tokens={eval_token_counts[0]}`)"
+    elif eval_token_counts:
+        ppl_col = f"Held-Out PPL (`eval_tokens={eval_token_counts}`)"
+    else:
+        ppl_col = "Held-Out PPL"
     lines.extend([
         "",
-        "| `S_ctx` | Codec | Held-Out PPL | `Delta-PPL%` | Mean KL (nats) |",
+        f"| `S_ctx` | Codec | {ppl_col} | `Delta-PPL%` | Mean KL (nats) |",
         "| ---: | --- | ---: | ---: | ---: |",
     ])
     for p in quality.get("ppl_sweep", []):
