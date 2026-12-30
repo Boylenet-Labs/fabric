@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Hash-pinned dependencies for .github/workflows/ci.yml
-# Regenerate: uv pip compile --universal --generate-hashes --python-version 3.12
+# Regenerate: uv pip compile --universal --generate-hashes --python-version 3.12 .github/requirements/ci.in -o .github/requirements/ci.txt
 ast-serialize==0.13.1 \
     --hash=sha256:02686b281ec9b8e9614f6f0db27e12e4cac515f336c5d05b678bc9eb73ff2af5 \
     --hash=sha256:032b09d86c785c3984e975378b7861f2a68ac44e22ba7b07b93a536b2524eeb8 \
@@ -246,7 +246,7 @@ mypy==2.5.0 \
     --hash=sha256:f7ec6245a9ee03908fd4d90a2d497dc28c40ba21cbe8f5051aacc8c8aafd3f74 \
     --hash=sha256:fe22c1860dcdc573f5165d8cedd8fc2dea7f10a2a0d0d990f256d568316b1bbb \
     --hash=sha256:fe61ae93be7742cb0c973a7120564d4b643a61b2f281c0a623a9f3127083c03d
-    # via -r /tmp/wave7-reqs/ci.in
+    # via -r .github/requirements/ci.in
 mypy-extensions==1.2.0 \
     --hash=sha256:993e7a20aa5671eb41a7132cf555af30062da99729601601b9a8382b11cae768 \
     --hash=sha256:c6e275a07f1c2fc096b62940452d0eaa3f3af7de45d704787866240a7c6d5a51
@@ -328,7 +328,7 @@ numpy==2.6.0 \
     --hash=sha256:f70aa880e06c55d07ad9b0575a524204309cbe16e19daf37c15e064e397f4e78 \
     --hash=sha256:fbc338f1c27a76fa66412bd5fb8673ed1e55294463dda15a49deaf59aeec2fa0 \
     --hash=sha256:ff410f17d33acc1d372a67d3d50ebde5cb25db3d473254f2d9de32a7f2fb3080
-    # via -r /tmp/wave7-reqs/ci.in
+    # via -r .github/requirements/ci.in
 packaging==26.4 \
     --hash=sha256:81383611a09c1bc0b08b76e0fd5829d7c6824c65b27a6aee339da133f4233ea2 \
     --hash=sha256:c4b671c41ddb9bf26e543c37723610d28fb6bf7affc4da17cf048d419d2c062a
@@ -350,7 +350,7 @@ pygments==2.21.1 \
 pytest==9.2.0 \
     --hash=sha256:07acdcf88ec174f907dc01af70bf52d49b014bbab03faeeade31c96b18c2e588 \
     --hash=sha256:97c4f3b1f3c7414aa36465e09b8220f1d03627993bd51b1282e193753c80557b
-    # via -r /tmp/wave7-reqs/ci.in
+    # via -r .github/requirements/ci.in
 ruff==0.17.8 \
     --hash=sha256:2d0b10cb54b8b27767f1d1e4380be7073e35782706b8558b647f06d81769182b \
     --hash=sha256:32e7799f9786c9247209890d60192fb13a79dba6fbf3563b4fa36e045e46ec4e \
@@ -370,11 +370,11 @@ ruff==0.17.8 \
     --hash=sha256:c868910abb6414d441e2fd2107c26ab535f54989c9801db3779b15a4a35f92df \
     --hash=sha256:e38042321446dd24bd5204cab6aac498f01565ee4710d84c0ffaa1bc092a8a24 \
     --hash=sha256:fa99ad7d33d49ef792889959f9916ca37cf4ad87f5b796a36ab0dbd3c31c1e40
-    # via -r /tmp/wave7-reqs/ci.in
+    # via -r .github/requirements/ci.in
 setuptools==84.2.1 \
     --hash=sha256:3ff8b3b5492a0aa66960f4419365a86b84e013070d4313e4d4a6894f5d64d6bc \
     --hash=sha256:ca140b45d5325a9478f880e351484f62fef15f336462e449ca0c03c873d589c2
-    # via -r /tmp/wave7-reqs/ci.in
+    # via -r .github/requirements/ci.in
 typing-extensions==4.16.0 \
     --hash=sha256:481caa481374e813c1b176ada14e97f1f67a4539ce9cfeb3f350d78d6370c2e8 \
     --hash=sha256:dc983d19a509c94dba722ee6abd33940f7c05a89e243c47e907eb4db6f1a43e5
@@ -382,4 +382,4 @@ typing-extensions==4.16.0 \
 wheel==0.48.0 \
     --hash=sha256:3217dcc807155e45db462d7ef2431f5ddda0d7273b700d05a67b271ceb1287ab \
     --hash=sha256:94800765601e9171bf5d58d066e640662842bcedcbab982b2c90787a2c987322
-    # via -r /tmp/wave7-reqs/ci.in
+    # via -r .github/requirements/ci.in

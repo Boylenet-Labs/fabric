@@ -62,7 +62,10 @@ jobs:
           import os
           import xml.etree.ElementTree as ET
           tree = ET.parse(os.environ["RUNNER_TEMP"] + "/pytest.xml")
-          cases = [tc for tc in tree.iter("testcase") if tc.get("classname") == "tests.test_rust_interop"]
+          cases = [
+              tc for tc in tree.iter("testcase")
+              if (tc.get("classname") or "").startswith("tests.test_rust_interop")
+          ]
           skipped = [tc for tc in cases if tc.find("skipped") is not None]
           print(f"rust_interop cases={len(cases)} skipped={len(skipped)}")
           assert len(cases) > 0, "tests/test_rust_interop.py did not run"

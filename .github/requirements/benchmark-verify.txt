@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Hash-pinned dependencies for .github/workflows/benchmark-verify.yml
-# Regenerate: uv pip compile --universal --generate-hashes --python-version 3.12
+# Regenerate: uv pip compile --universal --generate-hashes --python-version 3.12 .github/requirements/benchmark-verify.in -o .github/requirements/benchmark-verify.txt
 pyyaml==6.0.5 \
     --hash=sha256:00c1e74dbc5ce2b78be70ec547d311b31b7598f8eb5b0375a5925431f7e6e71b \
     --hash=sha256:01bc28a0460b74fb5125d953cb8fcbccb5ecf56e8d8774d9f0f9e9e366181fb5 \
@@ -77,4 +77,4 @@ pyyaml==6.0.5 \
     --hash=sha256:f647603562ec4d26b4a0af1d4126809e9e5ab876664d187d1fc0021fa75a9ff9 \
     --hash=sha256:f7e4db8e8cc1b38cdbf6cc86f0908b3c274fa72c069ddd883eccd85161d79cc2 \
     --hash=sha256:ffdb7956c5bca882b520fa9c5a1e48393211028b32bd2220b10f26d001d7ae03
-    # via -r /tmp/wave7-reqs/benchmark-verify.in
+    # via -r .github/requirements/benchmark-verify.in

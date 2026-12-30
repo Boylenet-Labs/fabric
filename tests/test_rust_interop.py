@@ -12,6 +12,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import selectors
 import struct
 import subprocess
 
@@ -36,6 +37,22 @@ def _rust_bin() -> str | None:
     if path and os.path.isfile(path) and os.access(path, os.X_OK):
         return path
     return None
+
+
+def _readline_with_timeout(proc: subprocess.Popen[str], timeout_s: float = 10.0) -> str:
+    assert proc.stdout is not None
+    sel = selectors.DefaultSelector()
+    sel.register(proc.stdout, selectors.EVENT_READ)
+    try:
+        events = sel.select(timeout=timeout_s)
+        if not events:
+            raise TimeoutError(f"rust server did not emit startup JSON within {timeout_s}s")
+        line = proc.stdout.readline()
+        if not line:
+            raise RuntimeError("rust server exited before emitting startup JSON")
+        return line
+    finally:
+        sel.close()
 
 
 def _make_kv(shape: KvShape, seed: int = 17) -> tuple[np.ndarray, np.ndarray]:
@@ -91,8 +108,7 @@ def test_python_to_rust_magkv01_wire_interop(encoding: KvEncoding) -> None:
         text=True,
     )
     try:
-        assert proc.stdout is not None
-        first_line = proc.stdout.readline()
+        first_line = _readline_with_timeout(proc)
         info = json.loads(first_line)
         host, port_str = info["bind"].rsplit(":", 1)
         receipt = send_magtcp01_frame(host, int(port_str), frame)
@@ -147,8 +163,7 @@ def test_python_to_rust_magkv01_rejects_corrupted_frame() -> None:
         text=True,
     )
     try:
-        assert proc.stdout is not None
-        info = json.loads(proc.stdout.readline())
+        info = json.loads(_readline_with_timeout(proc))
         host, port_str = info["bind"].rsplit(":", 1)
         with pytest.raises(IntegrityError):
             send_magtcp01_frame(host, int(port_str), bytes(mutated))
@@ -267,7 +282,9 @@ def test_python_to_rust_magkv02_rejects_corruption_and_enforces_policy() -> None
         timeout=10.0,
     )
     assert r_bad.returncode != 0
-    assert json.loads(r_bad.stdout.decode("utf-8"))["status"] == "FAIL"
+    bad_json = json.loads(r_bad.stdout.decode("utf-8"))
+    assert bad_json["status"] == "FAIL"
+    assert "CRC32C mismatch" in bad_json["error"]
 
     # Encoding mismatch rejected.
     r_enc = subprocess.run(
@@ -278,6 +295,7 @@ def test_python_to_rust_magkv02_rejects_corruption_and_enforces_policy() -> None
         timeout=10.0,
     )
     assert r_enc.returncode != 0
+    assert "encoding mismatch" in json.loads(r_enc.stdout.decode("utf-8"))["error"]
 
     # ChecksumMode.NONE rejected by default, accepted with --allow-unverified.
     unverified = encode_kv_frame(
@@ -297,6 +315,7 @@ def test_python_to_rust_magkv02_rejects_corruption_and_enforces_policy() -> None
         timeout=10.0,
     )
     assert r_none.returncode != 0
+    assert "ChecksumMode.NONE" in json.loads(r_none.stdout.decode("utf-8"))["error"]
     r_allow = subprocess.run(
         [bin_path, "--mode", "verify", "--input", "-", "--allow-unverified"],
         input=unverified,
@@ -316,16 +335,15 @@ def test_python_to_rust_magkv02_rejects_corruption_and_enforces_policy() -> None
         checksum_mode=ChecksumMode.CRC32C_ASYNC_SHA256,
     )
     digest_hex = hashlib.sha256(async_sha).hexdigest()
-    assert (
-        subprocess.run(
-            [bin_path, "--mode", "verify", "--input", "-"],
-            input=async_sha,
-            capture_output=True,
-            check=False,
-            timeout=10.0,
-        ).returncode
-        != 0
+    r_sha_missing = subprocess.run(
+        [bin_path, "--mode", "verify", "--input", "-"],
+        input=async_sha,
+        capture_output=True,
+        check=False,
+        timeout=10.0,
     )
+    assert r_sha_missing.returncode != 0
+    assert "CRC32C_ASYNC_SHA256" in json.loads(r_sha_missing.stdout.decode("utf-8"))["error"]
     assert (
         subprocess.run(
             [bin_path, "--mode", "verify", "--input", "-", "--expected-digest-hex", digest_hex],
@@ -336,16 +354,15 @@ def test_python_to_rust_magkv02_rejects_corruption_and_enforces_policy() -> None
         ).returncode
         == 0
     )
-    assert (
-        subprocess.run(
-            [bin_path, "--mode", "verify", "--input", "-", "--expected-digest-hex", "0" * 64],
-            input=async_sha,
-            capture_output=True,
-            check=False,
-            timeout=10.0,
-        ).returncode
-        != 0
+    r_sha_wrong = subprocess.run(
+        [bin_path, "--mode", "verify", "--input", "-", "--expected-digest-hex", "0" * 64],
+        input=async_sha,
+        capture_output=True,
+        check=False,
+        timeout=10.0,
     )
+    assert r_sha_wrong.returncode != 0
+    assert "digest mismatch" in json.loads(r_sha_wrong.stdout.decode("utf-8"))["error"]
 
     # Async BLAKE3 fails closed when digest supplied (no BLAKE3 in std Rust).
     async_b3 = encode_kv_frame(
@@ -356,16 +373,15 @@ def test_python_to_rust_magkv02_rejects_corruption_and_enforces_policy() -> None
         wire_version=SCHEMA_V2,
         checksum_mode=ChecksumMode.CRC32C_ASYNC_BLAKE3,
     )
-    assert (
-        subprocess.run(
-            [bin_path, "--mode", "verify", "--input", "-", "--expected-digest-hex", "1" * 64],
-            input=async_b3,
-            capture_output=True,
-            check=False,
-            timeout=10.0,
-        ).returncode
-        != 0
+    r_b3 = subprocess.run(
+        [bin_path, "--mode", "verify", "--input", "-", "--expected-digest-hex", "1" * 64],
+        input=async_b3,
+        capture_output=True,
+        check=False,
+        timeout=10.0,
     )
+    assert r_b3.returncode != 0
+    assert "blake3" in json.loads(r_b3.stdout.decode("utf-8"))["error"].lower()
 
     # MAGKV01 header forged with v2-only encoding id 4 rejected.
     v1_forged = bytearray(
@@ -378,16 +394,15 @@ def test_python_to_rust_magkv02_rejects_corruption_and_enforces_policy() -> None
         )
     )
     struct.pack_into("<I", v1_forged, 12, int(KvEncoding.ROTATED_UNBIASED_K3V2))
-    assert (
-        subprocess.run(
-            [bin_path, "--mode", "verify", "--input", "-"],
-            input=bytes(v1_forged),
-            capture_output=True,
-            check=False,
-            timeout=10.0,
-        ).returncode
-        != 0
+    r_forged = subprocess.run(
+        [bin_path, "--mode", "verify", "--input", "-"],
+        input=bytes(v1_forged),
+        capture_output=True,
+        check=False,
+        timeout=10.0,
     )
+    assert r_forged.returncode != 0
+    assert "MAGKV01 does not permit" in json.loads(r_forged.stdout.decode("utf-8"))["error"]
 
 
 @pytest.mark.skipif(_rust_bin() is None, reason="FABRIC_MAG_ROCE_BIN not configured")
@@ -435,3 +450,35 @@ def test_rust_self_test_and_rocev2_fail_closed() -> None:
     )
     assert probe.returncode == 2
     assert json.loads(probe.stdout)["status"] == "UNAVAILABLE"
+
+    srv_roce = subprocess.run(
+        [bin_path, "--mode", "server", "--transport", "rocev2", "--bind", "127.0.0.1:0"],
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=10.0,
+    )
+    assert srv_roce.returncode != 0
+    roce_json = json.loads(srv_roce.stdout)
+    assert roce_json["status"] == "FAIL"
+    assert "rocev2" in roce_json["error"].lower()
+
+    srv_ib = subprocess.run(
+        [
+            bin_path,
+            "--mode",
+            "server",
+            "--transport",
+            "tcp",
+            "--ib-dev",
+            "mlx5_0",
+            "--bind",
+            "127.0.0.1:0",
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=10.0,
+    )
+    assert srv_ib.returncode != 0
+    assert "--ib-dev" in json.loads(srv_ib.stdout)["error"]

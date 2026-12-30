@@ -163,11 +163,46 @@ struct ServerConfig {
     max_frame_bytes: u64,
 }
 
+fn read_exact_deadline(
+    stream: &mut TcpStream,
+    buf: &mut [u8],
+    deadline: Instant,
+    label: &str,
+) -> Result<(), String> {
+    let mut offset = 0usize;
+    while offset < buf.len() {
+        let now = Instant::now();
+        if now >= deadline {
+            return Err(format!("deadline exceeded while reading {label}"));
+        }
+        stream
+            .set_read_timeout(Some(deadline - now))
+            .map_err(|e| format!("failed updating read timeout: {e}"))?;
+        let end = buf.len().min(offset + 64 * 1024);
+        match stream.read(&mut buf[offset..end]) {
+            Ok(0) => {
+                return Err(format!(
+                    "peer closed connection while reading {label} ({offset}/{} bytes)",
+                    buf.len()
+                ));
+            }
+            Ok(n) => offset += n,
+            Err(ref e) if e.kind() == io::ErrorKind::Interrupted => continue,
+            Err(e) => return Err(format!("failed reading {label}: {e}")),
+        }
+    }
+    Ok(())
+}
+
 fn handle_magtcp01_conn(
     mut stream: TcpStream,
     iter: u64,
     cfg: &ServerConfig,
 ) -> Result<(), String> {
+    stream
+        .set_nonblocking(false)
+        .map_err(|e| format!("failed setting blocking socket mode: {e}"))?;
+    let deadline = Instant::now() + Duration::from_secs(cfg.timeout_s);
     let timeout = Some(Duration::from_secs(cfg.timeout_s));
     stream
         .set_read_timeout(timeout)
@@ -178,9 +213,7 @@ fn handle_magtcp01_conn(
     let _ = stream.set_nodelay(true);
 
     let mut magic = [0u8; 8];
-    stream
-        .read_exact(&mut magic)
-        .map_err(|e| format!("failed reading MAGTCP01 magic: {e}"))?;
+    read_exact_deadline(&mut stream, &mut magic, deadline, "MAGTCP01 magic")?;
     if &magic != MAGTCP_MAGIC {
         let msg = format!("bad MAGTCP01 magic: {magic:?}");
         let _ = send_len_json(
@@ -191,9 +224,7 @@ fn handle_magtcp01_conn(
     }
 
     let mut len_buf = [0u8; 8];
-    stream
-        .read_exact(&mut len_buf)
-        .map_err(|e| format!("failed reading MAGTCP01 length: {e}"))?;
+    read_exact_deadline(&mut stream, &mut len_buf, deadline, "MAGTCP01 length")?;
     let total_len = u64::from_be_bytes(len_buf);
     if total_len < HEADER_LEN as u64 || total_len > cfg.max_frame_bytes {
         let msg = format!(
@@ -208,15 +239,11 @@ fn handle_magtcp01_conn(
     }
 
     let mut expected_sha = [0u8; 32];
-    stream
-        .read_exact(&mut expected_sha)
-        .map_err(|e| format!("failed reading MAGTCP01 sha256: {e}"))?;
+    read_exact_deadline(&mut stream, &mut expected_sha, deadline, "MAGTCP01 sha256")?;
 
     let t0 = Instant::now();
     let mut hdr_buf = [0u8; HEADER_LEN];
-    stream
-        .read_exact(&mut hdr_buf)
-        .map_err(|e| format!("failed reading MAGKV01 header: {e}"))?;
+    read_exact_deadline(&mut stream, &mut hdr_buf, deadline, "MAGKV01 header")?;
 
     let parsed = match parse_header(&hdr_buf, cfg.max_frame_bytes, false) {
         Ok(h) => h,
@@ -290,9 +317,12 @@ fn handle_magtcp01_conn(
     let mut frame = vec![0u8; total_len as usize];
     frame[..HEADER_LEN].copy_from_slice(&hdr_buf);
     if total_len > HEADER_LEN as u64 {
-        stream
-            .read_exact(&mut frame[HEADER_LEN..])
-            .map_err(|e| format!("failed reading MAGKV01 payload: {e}"))?;
+        read_exact_deadline(
+            &mut stream,
+            &mut frame[HEADER_LEN..],
+            deadline,
+            "MAGKV01 payload",
+        )?;
     }
     let wall_ms = t0.elapsed().as_secs_f64() * 1000.0;
 
@@ -363,9 +393,7 @@ fn run_server(cfg: &ServerConfig) -> Result<(), String> {
                 .to_string(),
         );
     }
-    if !cfg.transport.eq_ignore_ascii_case("tcp")
-        && !cfg.transport.eq_ignore_ascii_case("tcp_zerocopy")
-    {
+    if !cfg.transport.eq_ignore_ascii_case("tcp") {
         return Err(format!(
             "unsupported transport '{}' (expected tcp)",
             cfg.transport
@@ -377,6 +405,9 @@ fn run_server(cfg: &ServerConfig) -> Result<(), String> {
         .map_err(|e| format!("invalid --bind socket address '{}': {e}", cfg.bind))?;
     let listener =
         TcpListener::bind(addr).map_err(|e| format!("failed binding to '{addr}': {e}"))?;
+    listener
+        .set_nonblocking(true)
+        .map_err(|e| format!("failed setting nonblocking listener: {e}"))?;
     let local_addr = listener
         .local_addr()
         .map_err(|e| format!("failed querying local_addr: {e}"))?;
@@ -391,9 +422,22 @@ fn run_server(cfg: &ServerConfig) -> Result<(), String> {
         .map_err(|e| format!("failed flushing stdout: {e}"))?;
 
     for iter in 0..cfg.iters {
-        let (stream, _peer) = listener
-            .accept()
-            .map_err(|e| format!("accept failed on iter {iter}: {e}"))?;
+        let accept_deadline = Instant::now() + Duration::from_secs(cfg.timeout_s);
+        let stream = loop {
+            match listener.accept() {
+                Ok((s, _peer)) => break s,
+                Err(ref e) if e.kind() == io::ErrorKind::WouldBlock => {
+                    if Instant::now() >= accept_deadline {
+                        return Err(format!(
+                            "accept timed out after {}s on iter {iter}",
+                            cfg.timeout_s
+                        ));
+                    }
+                    std::thread::sleep(Duration::from_millis(10));
+                }
+                Err(e) => return Err(format!("accept failed on iter {iter}: {e}")),
+            }
+        };
         handle_magtcp01_conn(stream, iter, cfg)?;
     }
     Ok(())
@@ -526,6 +570,7 @@ fn dispatch(args: &[String]) -> Result<ExitCode, String> {
     let mut allow_unverified = false;
     let mut allow_unverified_async_digest = false;
     let mut expected_digest_hex: Option<String> = None;
+    let mut ib_dev: Option<String> = None;
 
     let mut i = 0usize;
     while i < args.len() {
@@ -564,7 +609,7 @@ fn dispatch(args: &[String]) -> Result<ExitCode, String> {
             }
             "--input" => input = take_arg_value(args, &mut i, "--input")?,
             "--ib-dev" => {
-                let _ = take_arg_value(args, &mut i, "--ib-dev")?;
+                ib_dev = Some(take_arg_value(args, &mut i, "--ib-dev")?);
             }
             "--allow-unverified" => allow_unverified = true,
             "--allow-unverified-async-digest" => allow_unverified_async_digest = true,
@@ -574,6 +619,10 @@ fn dispatch(args: &[String]) -> Result<ExitCode, String> {
             other => return Err(format!("unknown argument: {other}")),
         }
         i += 1;
+    }
+
+    if ib_dev.is_some() && mode.as_deref() != Some("probe") {
+        return Err("--ib-dev is only supported with --mode probe".to_string());
     }
 
     match mode.as_deref() {
