@@ -56,8 +56,12 @@ def test_crc32c_detects_single_bit_flip_positive_control() -> None:
     assert mutated != baseline
 
 
+def _is_ci_env() -> bool:
+    return os.environ.get("CI", "").strip().lower() not in ("", "0", "false", "no")
+
+
 def test_crc32c_rejects_null_with_nonzero_len() -> None:
-    if not _LIB_PATH.is_file() and not os.environ.get("CI"):
+    if not _LIB_PATH.is_file() and not _is_ci_env():
         pytest.skip(
             f"missing compiled CRC32C library ({_LIB_PATH}); run `make crc32c` first"
         )

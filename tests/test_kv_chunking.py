@@ -106,14 +106,20 @@ def test_plan_single_frame_untouched_under_256_mib_and_balanced_above() -> None:
     assert plan_kv_chunks(qwen17_4k, KvEncoding.DENSE_FP16) == [(0, 14, 0), (14, 14, 0)]
 
 
+def _is_ci_env() -> bool:
+    return os.environ.get("CI", "").strip().lower() not in ("", "0", "false", "no")
+
+
+@pytest.mark.skipif(
+    crc32c_backend() == "python" and not _is_ci_env(),
+    reason=(
+        "pure-Python CRC32C fallback is too slow for 448 MiB roundtrip; "
+        "run `make crc32c` first"
+    ),
+)
 def test_448_mib_fp16_roundtrip_bit_exact_loopback_and_tcp(
     qwen17_s4096_fp16: KvTensors,
 ) -> None:
-    if crc32c_backend() == "python" and not os.environ.get("CI"):
-        pytest.skip(
-            "pure-Python CRC32C fallback is too slow for 448 MiB roundtrip; "
-            "run `make crc32c` first"
-        )
     chunks = encode_kv_chunks(
         qwen17_s4096_fp16.keys,
         qwen17_s4096_fp16.values,

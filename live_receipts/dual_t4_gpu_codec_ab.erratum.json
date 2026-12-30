@@ -1,0 +1,18 @@
+{
+  "schema": "fabric.receipt_erratum.v1",
+  "target_receipt": "live_receipts/dual_t4_gpu_codec_ab.json",
+  "target_receipt_sha256": "db8bd5ed32d15153808608a8dddf2b68f3e22257466aba8a2a1c37a40b40303f",
+  "target_field": "t4_standalone_microbench_ms.wire_byte_exact_vs_cpu_numpy",
+  "original_value": "32/32 passed (torch + triton x D in {64,128,256,512} x {fp16,k8v4,k4v4,k4v4_l01})",
+  "reason": "Legacy field name is preserved verbatim because the source receipt is SHA-256-locked. Only DenseFp16 checks assert raw wire-byte equality; compressed encodings assert bounded decoded numerical parity.",
+  "total_interop_cases": 32,
+  "wire_exact_cases": 8,
+  "decoded_tolerance_cases": 24,
+  "criteria": {
+    "DenseFp16": "exact raw wire bytes and exact decoded K/V equality (2 backends x 4 head_dims = 8 cases)",
+    "AffineK8V4": "decoded K and V within <= 1 IEEE-754 FP16 ULP, +0/-0 equivalent (2 x 4 = 8 cases)",
+    "RotatedK4V4": "matching frame length, decoded V within <= 1 FP16 ULP, decoded K relative L2 < 1e-3 (2 x 4 = 8 cases)",
+    "RotatedK4V4_L01Fp16": "matching frame length, exact Layer 0-1 FP16 K, decoded V within <= 1 FP16 ULP, decoded K relative L2 < 1e-3 (2 x 4 = 8 cases)"
+  },
+  "ci_gpu_execution": "0/32 (CPU-only CI skips CUDA tests)"
+}

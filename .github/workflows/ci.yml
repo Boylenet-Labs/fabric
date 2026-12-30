@@ -10,7 +10,7 @@ permissions:
   contents: read
 
 jobs:
-  verify:
+  verify-matrix:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     strategy:
@@ -46,7 +46,7 @@ jobs:
         run: mypy fabric scripts
 
       - name: Run unit, security, and chunking tests
-        run: pytest -v
+        run: pytest -v -rs
 
       - name: Verify Rust wire-compatibility unit tests
         run: |
@@ -57,3 +57,16 @@ jobs:
         run: |
           python3 scripts/run_live_dual_t4_fabric_bench.py --dry-run > /dev/null
           python3 scripts/run_live_dual_t4_fabric_bench.py --mock-cpu > /dev/null
+
+  verify:
+    name: verify
+    needs: [verify-matrix]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Confirm all matrix legs succeeded
+        run: |
+          result="${{ needs.verify-matrix.result }}"
+          echo "verify-matrix result: $result"
+          test "$result" = "success"
