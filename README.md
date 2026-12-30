@@ -12,9 +12,12 @@ Validated `<=256 MiB` Chunked Transport -> Decode**.
 - **Hardened wire cap:** `max_frame_bytes = 256 MiB` (never raised; `448 MiB`
   `S=4096` `FP16` snapshots stream as validated `2 × 14-layer` `MAGKV02\0` chunks).
 - **Zero-copy GPU codec:** Fused Triton `sm_75+` kernels (with pure PyTorch
-  CUDA/CPU fallback) producing **byte-for-byte identical `MAGKV02\0` wire frames**
-  to the NumPy CPU reference for encodings `0–3` (`32/32` tests across
-  `D ∈ {64, 128, 256, 512}`).
+  CUDA/CPU fallback) for `MAGKV02\0` encodings `0–3` (`32/32` GPU/CPU interop
+  tests across `D ∈ {64, 128, 256, 512}`: `8/32` `DenseFp16` tests assert exact
+  raw wire byte equality, and `24/32` compressed encodings assert decoded
+  tolerance parity — `≤1` FP16 LSB on `AffineK8V4` and values, exact Layer-0/1
+  FP16 keys, `<1e-3` relative L2 on rotated keys; `0/32` GPU tests run in
+  CPU-only CI).
 - **Honest transport status:** Live dual-T4 benchmarks run over direct 10GbE
   MTU 9000 TCP (`FABTCP02` / `FABCHK01`). Native 25GbE `RoCEv2` Arms 4–7 fail
   closed as **`BLOCKED_TOPOLOGY_AND_STUB`** with **zero silent TCP fallback**.
@@ -92,8 +95,9 @@ data):
 
 **Spend the extra bit on keys.** `k3v2` and `k2v3` are the same size, but only
 key error enters the attention logits. On synthetic isotropic keys (`D=128`,
-256 keys, 3 seeds) `k3v2` had about half the logit RMSE and under 30% of the
-attention KL of `k2v3` (KL `≈0.12` vs `≈0.42`).
+256 keys, 3 seeds) `k3v2` had about half the logit RMSE and under 60% of the
+attention KL of `k2v3` (tested `< 0.6 ×` in `tests/test_kv_codec_sub3bit.py`;
+typical KL `≈0.12` vs `≈0.42`).
 
 **Prior art.** The estimator ideas are not new here: random rotation with
 per-vector unbiasing scales comes from [EDEN](https://arxiv.org/abs/2108.08842)
@@ -126,8 +130,11 @@ pinned host staging buffer (eliminating `cudaHostAlloc` per frame):
 
 Triton `sm_75` kernels use IEEE-754 `tl.div_rn` rounding, bit-exact 1-ULP FP16
 overflow guards, and register-resident butterfly FWHT stages (`D ≤ 512`) to stay
-**18–22× faster than vectorized PyTorch CUDA** and **byte-for-byte identical** to
-CPU NumPy (`32/32` wire checks passed).
+**18.2–22.7× faster on the quantize kernel** (compressed codecs; `13.0–16.8×`
+combined Q+D, `8.8–10.1×` dequant, `2.8–3.3×` full ENC, `2.6–3.7×` full DEC
+including D2H/H2D/CRC32C) than vectorized PyTorch CUDA, passing `32/32` GPU/CPU interop
+checks (`8/32` FP16 wire-exact, `24/32` compressed within documented tolerance;
+`0/32` execute in CPU-only CI).
 
 ## Live Dual-T4 A/B Benchmark: CPU NumPy vs Triton GPU Codec (`Qwen3-1.7B` FP16)
 
@@ -141,7 +148,10 @@ CUDA, model + codec warmup outside `ThermalMonitor`, `SwThermalSlowdown==0`,
 Full receipts: [`live_receipts/dual_t4_live_matrix.json`](live_receipts/dual_t4_live_matrix.json)
 (BEFORE), [`live_receipts/dual_t4_live_summary.md`](live_receipts/dual_t4_live_summary.md),
 and [`live_receipts/dual_t4_gpu_codec_ab.json`](live_receipts/dual_t4_gpu_codec_ab.json)
-(AFTER + A/B ratios).
+(AFTER + A/B ratios; note its legacy `"wire_byte_exact_vs_cpu_numpy": "32/32 passed..."`
+field is preserved verbatim inside the SHA-256-locked receipt and refers to the
+`32/32` interop grid — `8/32` FP16 wire-exact, `24/32` compressed within
+documented tolerance).
 
 ### Baselines (FRESH GPU-codec run)
 
@@ -224,7 +234,7 @@ Codec backend: `triton`, `enable_thinking=False`, `max_frame_bytes=268435456` (`
 | `retrieval` | 16383 | `k8v4` | — | `SKIPPED_VRAM_SPILL` | — | — | — |
 | `retrieval` | 16383 | `k4v4_l01` | — | `SKIPPED_VRAM_SPILL` | — | — | — |
 
-| `S_ctx` | Codec | Held-Out PPL | `Delta-PPL%` | Mean KL (nats) |
+| `S_ctx` | Codec | Held-Out PPL (`eval_tokens=255`) | `Delta-PPL%` | Mean KL (nats) |
 | ---: | --- | ---: | ---: | ---: |
 | 512 | `fp16` | `10.5076` | `+0.00%` | `0.000000` |
 | 512 | `k8v4` | `10.6445` | `+1.30%` | `0.001039` |

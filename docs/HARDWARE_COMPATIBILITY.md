@@ -6,8 +6,9 @@ Every entry is strictly grounded in `README.md` and JSON receipts under `live_re
 
 | Platform / Component | Configuration / Details | Status | Verified Source |
 | --- | --- | :---: | --- |
-| CPU-only mock & unit suite | SSE4.2 CRC32C (`fabric/_crc32c.c`) with slicing-by-8 & pure-Python fallbacks; NumPy KV codec; `pytest -v`; `dry-run` / `--mock-cpu` | **VERIFIED** | `.github/workflows/ci.yml` (`ubuntu-latest`, Python 3.12) |
+| CPU-only mock & unit suite | SSE4.2 CRC32C (`fabric/_crc32c.c`) with slicing-by-8 & pure-Python fallbacks; NumPy KV codec; `pytest -v`; `dry-run` / `--mock-cpu` | **VERIFIED** | `.github/workflows/ci.yml` (`ubuntu-latest`, Python 3.12 / 3.13) |
 | Dual NVIDIA Tesla T4 (`sm_75`) | Standalone GPU codec microbenchmark + live dual-T4 `Qwen3-1.7B` FP16 A/B (`S=2048, 4096`, `gen_len=64`, `max_frame_bytes=256 MiB`, Triton `sm_75` & PyTorch CUDA) | **VERIFIED** | `live_receipts/dual_t4_gpu_codec_ab.json`, `live_receipts/dual_t4_live_matrix.json` |
+| NVIDIA GeForce RTX 2080 Ti (`sm_75`) | Asymmetric `H3A` `1P:2D` (`VERIFICATION`, `n=2..3`): RTX 2080 Ti `AffineK8V4` GPU prefill -> 2x Tesla T4 decode (`28/28` exact split-arm wire requests, `3,584/3,584` tokens; `S=2048, G=128`) | **VERIFIED** (`H3A 1P:2D`) | `live_receipts/orchestra_20261221_summary.json`, `docs/orchestra_20261221_receipts.md` |
 | Direct 10GbE MTU 9000 TCP | `FABTCP02` / `FABCHK01` framing, validated `2 x 14-layer` `MAGKV02\0` chunking for `S=4096` FP16 (`448 MiB`), `cool_p8(68°C)` thermal gate (`<82°C`, `0` rejected attempts) | **VERIFIED** | `live_receipts/dual_t4_gpu_codec_ab.json`, `live_receipts/dual_t4_live_summary.md` |
 
 ## Blocked / Known Limitations
@@ -21,7 +22,6 @@ Every entry is strictly grounded in `README.md` and JSON receipts under `live_re
 
 | Platform / Component | Status | Notes |
 | --- | :---: | --- |
-| NVIDIA GeForce RTX 2080 Ti (`sm_75`) | **UNTESTED** | No live `fabric` receipt in this repository yet. |
 | NVIDIA Ampere (`sm_80`/`sm_86`), Ada (`sm_89`), Hopper (`sm_90`), Blackwell | **UNTESTED** | Triton kernels target `sm_75+`, but no receipts are bundled here. |
 | AMD ROCm / Intel Arc / Apple Silicon GPUs | **UNTESTED** | CPU NumPy fallback works without CUDA; GPU codec path is untested. |
 | Routed 25GbE/100GbE `RoCEv2` or InfiniBand RDMA | **UNTESTED** | Blocked pending RC-QP implementation and RDMA-routable lab topology. |

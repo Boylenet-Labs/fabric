@@ -892,7 +892,7 @@ def _render_quality_t4_md(quality: dict[str, Any]) -> str:
         )
     lines.extend([
         "",
-        "| `S_ctx` | Codec | Held-Out PPL | `Delta-PPL%` | Mean KL (nats) |",
+        "| `S_ctx` | Codec | Held-Out PPL (`eval_tokens=255`) | `Delta-PPL%` | Mean KL (nats) |",
         "| ---: | --- | ---: | ---: | ---: |",
     ])
     for p in quality.get("ppl_sweep", []):

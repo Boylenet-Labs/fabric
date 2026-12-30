@@ -175,8 +175,8 @@ def test_cuda_cpu_wire_interop_all_encodings_and_head_dims(
         assert np.array_equal(dec_c2g.keys.cpu().numpy(), ref.keys)
         assert np.array_equal(dec_c2g.values.cpu().numpy(), ref.values)
     else:
-        # Compare decoded tensors against CPU reference (<= 1 FP16 LSB; allow rare
-        # midpoint boundary flip on rotated Lloyd-Max only if cosine stays > 0.99999).
+        # Compare decoded tensors against CPU reference (<= 1 FP16 LSB on AffineK8V4 and values;
+        # rotated keys checked for matching frame length, exact L0-1 FP16 K, and rel L2 < 1e-3).
         if encoding is KvEncoding.AFFINE_K8V4:
             _assert_within_fp16_lsb(dec_g2c.keys, cpu_ref.keys, max_lsb=1)
             _assert_within_fp16_lsb(dec_g2c.values, cpu_ref.values, max_lsb=1)
@@ -190,7 +190,7 @@ def test_cuda_cpu_wire_interop_all_encodings_and_head_dims(
                 assert np.array_equal(dec_c2g.keys[:2].cpu().numpy(), ref.keys[:2])
             _assert_within_fp16_lsb(dec_g2c.values, cpu_ref.values, max_lsb=1)
             _assert_within_fp16_lsb(dec_c2g.values.cpu().numpy(), cpu_ref.values, max_lsb=1)
-            # Check K agreement (either exact / <=1 LSB or rare midpoint rounding <=1e-5 L2 drift).
+            # Check K agreement against CPU reference (relative L2 norm < 1e-3).
             gk = dec_g2c.keys.astype(np.float64)
             ck = cpu_ref.keys.astype(np.float64)
             dk = dec_c2g.keys.cpu().numpy().astype(np.float64)
