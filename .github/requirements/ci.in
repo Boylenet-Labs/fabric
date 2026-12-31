@@ -1,0 +1,7 @@
+# SPDX-License-Identifier: Apache-2.0
+numpy>=1.26
+pytest>=8.0
+ruff>=0.8
+mypy>=1.11
+setuptools>=68
+wheel>=0.43

@@ -24,8 +24,8 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Install PyYAML for issue-form and CITATION.cff validation
-        run: python -m pip install --disable-pip-version-check pyyaml
+      - name: Install hash-pinned PyYAML for issue-form and CITATION.cff validation
+        run: python -m pip install --disable-pip-version-check --require-hashes -r .github/requirements/benchmark-verify.txt
 
       - name: Run verifier positive and negative control self-test
         run: python3 scripts/verify_benchmarks.py --self-test

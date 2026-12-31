@@ -28,13 +28,23 @@ jobs:
         with:
           python-version: ${{ matrix.python-version }}
 
-      - name: Install package and dev tools
+      - name: Install hash-pinned dependencies and package
         run: |
-          python -m pip install --upgrade pip
-          python -m pip install ".[dev]"
+          python -m pip install --disable-pip-version-check --require-hashes -r .github/requirements/ci.txt
+          python -m pip install --disable-pip-version-check --no-build-isolation --no-deps .
 
       - name: Build hardened SSE4.2 CRC32C library
         run: make clean && make crc32c
+
+      - name: Build and verify Rust wire-compatibility harness
+        run: |
+          rustc --test --edition 2021 -D warnings rust/kv_v2_compat.rs -o "$RUNNER_TEMP/kv_v2_compat_test"
+          "$RUNNER_TEMP/kv_v2_compat_test"
+          rustc --test --edition 2021 -D warnings rust/mag_roce_kv_interop.rs -o "$RUNNER_TEMP/mag_roce_kv_interop_test"
+          "$RUNNER_TEMP/mag_roce_kv_interop_test"
+          rustc --edition 2021 -O -D warnings rust/mag_roce_kv_interop.rs -o "$RUNNER_TEMP/mag-roce-kv-interop"
+          "$RUNNER_TEMP/mag-roce-kv-interop" --mode self-test
+          echo "FABRIC_MAG_ROCE_BIN=$RUNNER_TEMP/mag-roce-kv-interop" >> "$GITHUB_ENV"
 
       - name: OPSEC and secret-hygiene gate
         run: python3 scripts/opsec_hygiene_check.py
@@ -45,13 +55,22 @@ jobs:
       - name: Type-check Python sources
         run: mypy fabric scripts
 
-      - name: Run unit, security, and chunking tests
-        run: pytest -v -rs
-
-      - name: Verify Rust wire-compatibility unit tests
+      - name: Run unit, security, chunking, and Rust interop tests
         run: |
-          rustc --test --edition 2021 rust/kv_v2_compat.rs -o "$RUNNER_TEMP/kv_v2_compat_test"
-          "$RUNNER_TEMP/kv_v2_compat_test"
+          pytest -v -rs --junitxml="$RUNNER_TEMP/pytest.xml"
+          python3 - <<'PY'
+          import os
+          import xml.etree.ElementTree as ET
+          tree = ET.parse(os.environ["RUNNER_TEMP"] + "/pytest.xml")
+          cases = [
+              tc for tc in tree.iter("testcase")
+              if (tc.get("classname") or "").startswith("tests.test_rust_interop")
+          ]
+          skipped = [tc for tc in cases if tc.find("skipped") is not None]
+          print(f"rust_interop cases={len(cases)} skipped={len(skipped)}")
+          assert len(cases) > 0, "tests/test_rust_interop.py did not run"
+          assert len(skipped) == 0, f"unexpected skipped rust interop tests: {[tc.get('name') for tc in skipped]}"
+          PY
 
       - name: Verify dry-run 256 MiB chunk plan and CPU mock matrix
         run: |
